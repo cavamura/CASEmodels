@@ -313,18 +313,27 @@ function exportPNG() {
 /* ================= Desfazer / salvar ================= */
 const snapshot = () => JSON.stringify(st.doc);
 function pushUndo(s) { st.undo.push(s); if (st.undo.length > 200) st.undo.shift(); st.redo = []; }
-function mutate(fn, panelToo = true) {
+function mutate(fn, panelToo = true, src = st.phase) {
   const s = snapshot();
   const r = fn();
-  if (snapshot() !== s) pushUndo(s);
+  if (snapshot() !== s) {
+    const msgs = reconcile(JSON.parse(s), src);
+    pushUndo(s);
+    logSync(msgs);
+  }
   afterChange(panelToo);
   return r;
+}
+function logSync(msgs) {
+  msgs.slice(0, 12).forEach(m => log('↔ ' + m, 'sync'));
+  if (msgs.length > 12) log(`↔ … e mais ${msgs.length - 12} ajuste(s) de consistência.`, 'sync');
 }
 function afterChange(panelToo = true) {
   persist();
   render();
   if (panelToo) renderPanel();
   updateToolbar();
+  updateConsistencyBadge();
 }
 function persist() { try { localStorage.setItem(STORAGE_KEY, snapshot()); } catch (e) { /* cheio ou bloqueado */ } }
 function validateState() {
@@ -491,6 +500,7 @@ function createRelation(type, from, to) {
 }
 function deleteSelected() {
   if (!st.sel) return log('Nada selecionado.', 'err');
+  if (st.sel.t === 'class') return deleteClassWithDeps(st.sel.id);
   const m = M();
   mutate(() => {
     if (st.sel.t === 'class') {
@@ -536,13 +546,14 @@ function setPhase(p) {
 function generateDesign() {
   const a = st.doc.analysis;
   if (!a.classes.length) return log('O diagrama de análise está vazio: desenhe ou gere as classes antes.', 'err');
+  ensureIds(st.doc);
   const go = mode => {
     let res;
     mutate(() => {
       res = buildDesignFromAnalysis(a, mode === 'sync' ? st.doc.design : null);
       st.doc.design = res.design;
       spreadDesign(res.design, mode !== 'sync');
-    }, false);
+    }, false, 'none');
     st.views.design = Object.assign({}, st.views.analysis);
     setPhase('design');
     const s = res.stats;
@@ -635,6 +646,7 @@ $('#fileInput').addEventListener('change', e => {
       if (!d.analysis || !Array.isArray(d.analysis.classes)) throw new Error('formato inválido');
       d.analysis.relations = d.analysis.relations || [];
       if (d.design) { d.design.relations = d.design.relations || []; d.design.settings = Object.assign({}, DESIGN_DEFAULTS, d.design.settings || {}); }
+      ensureIds(d);
       pushUndo(snapshot());
       st.doc = d; st.sel = null; st.pending = null; st.phase = 'analysis';
       afterChange(); setPhase('analysis'); zoomExtent();
@@ -675,7 +687,7 @@ function choose(title, text, options) {
   return new Promise(res => {
     let done = false;
     const m = modal({
-      title, body: `<p>${text}</p>`,
+      title, body: `<div>${text}</div>`,
       buttons: options.map(o => ({ label: o.label, cls: o.cls, onClick: () => { done = true; res(o.value); } }))
     });
     const obs = new MutationObserver(() => { if (!document.body.contains(m.el)) { obs.disconnect(); if (!done) res(null); } });
@@ -690,6 +702,7 @@ function showHelp() {
 <ol>
 <li><b>Análise de requisitos</b> (opcional): botão <b>Requisitos</b>. Cole o texto; a ferramenta aponta substantivos (classes e atributos) e verbos (métodos) com a probabilidade de cada um. Marque <b>Sim/Não</b> em cada candidato e clique em <b>Gerar diagrama da análise</b>.</li>
 <li><b>Diagrama de análise</b>: classes com nome, atributos e métodos, <i>sem tipos, visibilidade ou retorno</i>. Relacionamentos: associação, agregação, composição, herança e dependência.</li>
+<li><b>Consistência</b>: análise e projeto ficam ligados. Excluir ou renomear uma classe, atributo, método ou relacionamento num diagrama reflete no outro; o que é incluído na análise aparece no projeto; o que nasce no projeto (tecnologia) fica só nele. O indicador na barra de status lista divergências e oferece correções.</li>
 <li><b>Gerar Projeto</b>: cria uma nova versão (o diagrama de projeto) a partir da análise, com tipos sugeridos. Defina a tecnologia no painel lateral (Java, framework, persistência, interface), gere as <b>classes de tecnologia</b> e o <b>código Java</b>.</li>
 </ol>
 <h4>Mouse</h4>
@@ -710,7 +723,7 @@ function showHelp() {
 <tr><td>AT Classe atributo</td><td>adiciona um atributo</td></tr>
 <tr><td>M Classe metodo</td><td>adiciona um método</td></tr>
 <tr><td>S · DEL · U · REDO · Z · ORG</td><td>selecionar · apagar · desfazer · refazer · zoom extensão · organizar</td></tr>
-<tr><td>REQ · PROJ · TEC · COD</td><td>requisitos · gerar projeto · classes de tecnologia · código Java</td></tr>
+<tr><td>REQ · PROJ · TEC · COD · CHK</td><td>requisitos · gerar projeto · classes de tecnologia · código Java · verificar consistência</td></tr>
 <tr><td>NOVO · ABRIR · SALVAR · PNG · SVG</td><td>arquivos e exportação</td></tr>
 </table>
 <p class="muted">O modelo é guardado automaticamente no navegador. Use <b>Salvar</b> para gerar um arquivo <code>.uml.json</code>.</p>`,
@@ -755,11 +768,11 @@ function renderPanel() {
     const isEnum = c.kind === 'enum';
     const attrs = c.attrs.map((a, i) => isEnum
       ? `<div class="row"><input class="nm" data-list="attrs" data-i="${i}" data-f="name" value="${E(a.name)}" placeholder="LITERAL"><button class="x" data-act="delAttr" data-i="${i}" title="Remover">×</button></div>`
-      : `<div class="row">${vis(a.vis, 'attrs', i)}<input class="nm" data-list="attrs" data-i="${i}" data-f="name" value="${E(a.name)}" placeholder="nome">
+      : `<div class="row">${a.originId ? '<span class="lnk" title="Vinculado a um atributo da análise">↔</span>' : '<span class="lnk off" title="Só no projeto">·</span>'}${vis(a.vis, 'attrs', i)}<input class="nm" data-list="attrs" data-i="${i}" data-f="name" value="${E(a.name)}" placeholder="nome">
         <input class="tp" list="dlTypes" data-list="attrs" data-i="${i}" data-f="type" value="${E(a.type || '')}" placeholder="Tipo">
         <label class="mini" title="static"><input type="checkbox" data-list="attrs" data-i="${i}" data-f="isStatic"${a.isStatic ? ' checked' : ''}>S</label>
         <button class="x" data-act="delAttr" data-i="${i}" title="Remover">×</button></div>`).join('');
-    const meths = c.methods.map((x, i) => `<div class="mrow"><div class="row">${vis(x.vis, 'methods', i)}<input class="nm" data-list="methods" data-i="${i}" data-f="name" value="${E(x.name)}" placeholder="nome">
+    const meths = c.methods.map((x, i) => `<div class="mrow"><div class="row">${x.originId ? '<span class="lnk" title="Vinculado a um método da análise">↔</span>' : '<span class="lnk off" title="Só no projeto">·</span>'}${vis(x.vis, 'methods', i)}<input class="nm" data-list="methods" data-i="${i}" data-f="name" value="${E(x.name)}" placeholder="nome">
         <input class="tp" list="dlTypes" data-list="methods" data-i="${i}" data-f="ret" value="${E(x.ret || '')}" placeholder="retorno">
         <button class="x" data-act="delMethod" data-i="${i}" title="Remover">×</button></div>
         <div class="row"><input class="pr" data-list="methods" data-i="${i}" data-f="params" value="${E(x.params || '')}" placeholder="parâmetros: nome: Tipo, outro: Tipo">
@@ -841,7 +854,13 @@ function renderPanel() {
 
 panel.addEventListener('focusin', e => { if (e.target.matches('input,textarea,select')) st.editSnap = snapshot(); });
 panel.addEventListener('focusout', e => {
-  if (st.editSnap && snapshot() !== st.editSnap) { pushUndo(st.editSnap); persist(); updateToolbar(); }
+  if (st.editSnap && snapshot() !== st.editSnap) {
+    const msgs = reconcile(JSON.parse(st.editSnap), st.phase);
+    pushUndo(st.editSnap); persist(); updateToolbar();
+    logSync(msgs);
+    if (msgs.length) render();
+    updateConsistencyBadge();
+  }
   st.editSnap = null;
 });
 function onPanelInput(e) {
@@ -860,14 +879,24 @@ function onPanelInput(e) {
     const item = obj[t.dataset.list][+t.dataset.i];
     if (item) item[f] = val;
   } else if (f === 'attrsText') {
-    obj.attrs = val.split('\n').map(x => x.trim()).filter(Boolean).map(name => ({ name }));
+    obj.attrs = keepIds(obj.attrs, val.split('\n').map(x => x.trim()).filter(Boolean));
   } else if (f === 'methodsText') {
-    obj.methods = val.split('\n').map(x => x.trim().replace(/\(.*$/, '').trim()).filter(Boolean).map(name => ({ name }));
+    obj.methods = keepIds(obj.methods, val.split('\n').map(x => x.trim().replace(/\(.*$/, '').trim()).filter(Boolean));
   } else if (f === 'kind') {
     obj.kind = val; obj.abstract = val === 'abstract';
   } else obj[f] = val;
   persist(); render();
   if (e.type === 'change' && ['type', 'kind', 'from', 'to'].includes(f)) renderPanel();
+}
+/* reaplica os ids dos itens ao reler a lista digitada (mantém o vínculo com o projeto) */
+function keepIds(oldList, names) {
+  const used = new Set();
+  const out = names.map(name => ({ name }));
+  out.forEach(r => { const o = oldList.find(x => !used.has(x.id) && x.name === r.name); if (o) { r.id = o.id; used.add(o.id); } });
+  const freeOld = oldList.filter(x => !used.has(x.id)), freeNew = out.filter(r => !r.id);
+  if (freeOld.length === freeNew.length) freeNew.forEach((r, i) => { r.id = freeOld[i].id; });
+  out.forEach(r => { if (!r.id) r.id = U.uid(); });
+  return out;
 }
 panel.addEventListener('input', onPanelInput);
 panel.addEventListener('change', onPanelInput);
@@ -878,9 +907,9 @@ panel.addEventListener('click', e => {
   const obj = st.sel ? (st.sel.t === 'class' ? findClass(st.sel.id) : findRel(st.sel.id)) : null;
   switch (act) {
     case 'delete': deleteSelected(); break;
-    case 'addAttr': mutate(() => obj.attrs.push(obj.kind === 'enum' ? { name: 'NOVO_VALOR', type: '', vis: '' } : { name: 'novoAtributo', type: 'String', vis: '-', isStatic: false })); focusLast('attrs'); break;
+    case 'addAttr': mutate(() => obj.attrs.push(obj.kind === 'enum' ? { id: U.uid(), name: 'NOVO_VALOR', type: '', vis: '' } : { id: U.uid(), name: 'novoAtributo', type: 'String', vis: '-', isStatic: false })); focusLast('attrs'); break;
     case 'delAttr': mutate(() => obj.attrs.splice(+b.dataset.i, 1)); break;
-    case 'addMethod': mutate(() => obj.methods.push({ name: 'novoMetodo', params: '', ret: 'void', vis: '+', isStatic: false, isAbstract: false })); focusLast('methods'); break;
+    case 'addMethod': mutate(() => obj.methods.push({ id: U.uid(), name: 'novoMetodo', params: '', ret: 'void', vis: '+', isStatic: false, isAbstract: false })); focusLast('methods'); break;
     case 'delMethod': mutate(() => obj.methods.splice(+b.dataset.i, 1)); break;
     case 'swap': mutate(() => {
       [obj.from, obj.to] = [obj.to, obj.from]; [obj.multFrom, obj.multTo] = [obj.multTo, obj.multFrom]; [obj.roleFrom, obj.roleTo] = [obj.roleTo, obj.roleFrom];
@@ -1076,7 +1105,7 @@ function execCommand(str) {
     REQ: openRequirements, REQUISITOS: openRequirements, PROJ: generateDesign, PROJETO: generateDesign,
     AN: () => setPhase('analysis'), ANALISE: () => setPhase('analysis'),
     TEC: () => (st.doc.design ? (setPhase('design'), generateTech()) : log('Gere o projeto primeiro.', 'err')),
-    COD: showCode, CODIGO: showCode, '?': showHelp, AJUDA: showHelp, HELP: showHelp
+    COD: showCode, CODIGO: showCode, CHK: showConsistency, VERIFICAR: showConsistency, '?': showHelp, AJUDA: showHelp, HELP: showHelp
   };
   if (simple[cmd]) return simple[cmd]();
   log(`Comando desconhecido: ${parts[0]}. Digite AJUDA.`, 'err');
@@ -1116,6 +1145,7 @@ $('#toolbar').addEventListener('click', e => {
 document.addEventListener('mousedown', e => { if (!e.target.closest('.dropdown')) $$('.dropdown.open').forEach(x => x.classList.remove('open')); });
 $('#stGrid').addEventListener('click', () => { st.grid = !st.grid; render(); });
 $('#stSnap').addEventListener('click', () => { st.snap = !st.snap; updateStatus(); });
+$('#stCheck').addEventListener('click', () => showConsistency());
 $('#techMenu').innerHTML = TECH_PRESETS.map((p, i) => p.hdr ? `<div class="hdr">${U.esc(p.hdr)}</div>` : `<button data-tech="${i}">${U.esc(p.label)}</button>`).join('');
 
 /* ================= Inicialização ================= */
@@ -1127,11 +1157,13 @@ $('#techMenu').innerHTML = TECH_PRESETS.map((p, i) => p.hdr ? `<div class="hdr">
       if (d && d.analysis) {
         st.doc = d;
         if (d.design) d.design.settings = Object.assign({}, DESIGN_DEFAULTS, d.design.settings || {});
+        ensureIds(d);
       }
     }
   } catch (e) { /* ignora */ }
   setPhase('analysis');
   updateToolbar();
+  updateConsistencyBadge();
   if (M().classes.length) zoomExtent(); else render();
   log('CASE UML pronto. Digite AJUDA ou clique em “Ajuda”. O modelo é salvo automaticamente neste navegador.');
 })();

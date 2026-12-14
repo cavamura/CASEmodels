@@ -8,6 +8,16 @@ Ferramenta web para modelar diagramas de classes UML seguindo a orientação a o
 
 Também há uma **análise de requisitos**: a partir de um texto em português, a ferramenta identifica os candidatos a classe (substantivos do domínio), atributos (substantivos que caracterizam outros) e métodos (verbos de ação), cada um com uma probabilidade em %. O operador confirma (**Sim/Não**) cada candidato e a ferramenta sugere o diagrama de análise. Esse passo é opcional: o diagrama pode ser desenhado diretamente.
 
+## Consistência entre análise e projeto
+
+Os dois diagramas ficam ligados por identificadores (rastreabilidade):
+
+- **Excluir ou renomear** uma classe, atributo, método ou relacionamento num diagrama faz o mesmo no outro. Alterações em multiplicidades, papéis, tipo de relacionamento e classe abstrata também são propagadas.
+- O que é **incluído na análise** aparece no projeto (com tipo sugerido). O que nasce **só no projeto** (classes de tecnologia, `id`, atributos técnicos) não volta para a análise. No painel do projeto, `↔` marca os itens vinculados à análise.
+- **Excluir uma classe** mostra antes as dependências nos dois diagramas: relacionamentos, classes de tecnologia da entidade e atributos/parâmetros que usam o tipo (que passam a `Object`).
+- Renomear uma classe atualiza os tipos que a referenciam e o nome das classes de tecnologia (ex.: `ClienteRepository`).
+- O indicador na barra de status (comando `CHK`) lista divergências e oferece correções; serve também para modelos criados em versões anteriores.
+
 ## Como usar
 
 - **Local**: abra o `index.html` no navegador. Não precisa de servidor nem de internet.

@@ -90,14 +90,16 @@ function buildDesignFromAnalysis(analysis, existing) {
     }
     (a.attrs || []).forEach(x => {
       const nm = U.jMember(x.name);
-      if (c.attrs.some(y => y.origin === x.name || y.name === nm)) return;
-      c.attrs.push({ name: nm, type: inferType(x.name, classNames), vis: '-', isStatic: false, origin: x.name });
+      const ex = c.attrs.find(y => (x.id && y.originId === x.id) || (!y.originId && (y.origin === x.name || y.name === nm)));
+      if (ex) { if (x.id) ex.originId = x.id; return; }
+      c.attrs.push({ id: U.uid(), name: nm, type: inferType(x.name, classNames), vis: '-', isStatic: false, origin: x.name, originId: x.id });
       stats.attrs++;
     });
     (a.methods || []).forEach(x => {
       const inf = inferMethod(x.name, c.name, classNames);
-      if (c.methods.some(y => y.origin === x.name || y.name === inf.name)) return;
-      c.methods.push({ name: inf.name, params: inf.params, ret: inf.ret, vis: '+', isStatic: false, isAbstract: false, origin: x.name });
+      const ex = c.methods.find(y => (x.id && y.originId === x.id) || (!y.originId && (y.origin === x.name || y.name === inf.name)));
+      if (ex) { if (x.id) ex.originId = x.id; return; }
+      c.methods.push({ id: U.uid(), name: inf.name, params: inf.params, ret: inf.ret, vis: '+', isStatic: false, isAbstract: false, origin: x.name, originId: x.id });
       stats.methods++;
     });
   });

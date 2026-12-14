@@ -256,7 +256,7 @@ function applyRequirements(closeModal) {
     log(`Diagrama da análise sugerido: ${built.classes.length} classes e ${built.relations.length} relacionamentos. Revise e ajuste.`, 'ok');
   };
   if (!a.classes.length) return apply('replace');
-  choose('Gerar diagrama da análise', `O diagrama de análise já tem ${a.classes.length} classe(s). O que fazer com as ${built.classes.length} classe(s) sugerida(s)?`, [
+  choose('Gerar diagrama da análise', `O diagrama de análise já tem ${a.classes.length} classe(s). O que fazer com as ${built.classes.length} classe(s) sugerida(s)?${st.doc.design ? '<p class="muted">O diagrama de projeto será atualizado para continuar consistente com a análise.</p>' : ''}`, [
     { label: 'Substituir o diagrama', value: 'replace', cls: 'primary' }, { label: 'Adicionar ao lado', value: 'add' }, { label: 'Cancelar', value: null }
   ]).then(v => { if (v) apply(v); });
 }

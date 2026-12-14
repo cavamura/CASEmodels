@@ -90,6 +90,7 @@ details > summary { cursor: pointer; color: #9aa6b2; font-size: 12px; margin-bot
 #cmdHistory { color: #9aa6b2; height: 34px; overflow: auto; white-space: pre-wrap; }
 #cmdHistory .err { color: #ff7b72; }
 #cmdHistory .ok { color: #7ee787; }
+#cmdHistory .sync { color: #79c0ff; }
 #cmdLine { display: flex; gap: 8px; align-items: center; color: #f0c674; }
 #cmdPrompt { white-space: nowrap; }
 #cmdInput { background: transparent; border: none; color: #f0c674; font: inherit; padding: 2px 0; }
@@ -97,6 +98,15 @@ details > summary { cursor: pointer; color: #9aa6b2; font-size: 12px; margin-bot
 #statusbar .sep { color: #4b525c; }
 #statusbar .tg { padding: 1px 8px; font-size: 11px; }
 #statusbar .tg.on { background: #2f6fd6; border-color: #2f6fd6; color: #fff; }
+#statusbar .tg.warn { background: #9e6a03; border-color: #bb8009; color: #fff; }
+#statusbar .tg.okc { background: transparent; border-color: #2ea043; color: #7ee787; }
+.lnk { width: 14px; flex: none; text-align: center; color: #79c0ff; font-size: 12px; cursor: help; }
+.lnk.off { color: #59626e; }
+.cons { width: 760px; }
+.cons-item { border: 1px solid #3a3f47; border-left: 3px solid #bb8009; border-radius: 4px; padding: 7px 10px; margin-bottom: 6px; background: #2a2f37; }
+.cons-fix { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.cons-fix button { padding: 3px 9px; font-size: 12px; }
+p.okc { color: #7ee787; }
 #stCoords { min-width: 120px; font-family: Consolas, monospace; }
 
 /* modais */
