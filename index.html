@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CASE UML — Diagramas de Classes (Análise e Projeto)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='4' width='26' height='24' fill='%23252b33' stroke='%237aa2d6' stroke-width='2'/%3E%3Cline x1='3' y1='12' x2='29' y2='12' stroke='%237aa2d6' stroke-width='2'/%3E%3Cline x1='3' y1='20' x2='29' y2='20' stroke='%237aa2d6' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="phase-analysis">
+<div id="toolbar">
+  <div class="group" id="phaseTabs">
+    <button data-phase="analysis" class="tab active" title="Diagrama de classes da análise">Análise</button>
+    <button data-phase="design" class="tab" id="btnDesignTab" title="Diagrama de classes de projeto">Projeto</button>
+  </div>
+  <div class="group">
+    <button data-tool="select" class="active" title="Selecionar e mover (S)">Selecionar</button>
+    <button data-tool="class" title="Inserir classe (C)">Classe</button>
+    <button data-tool="association" title="Associação (A)">Associação</button>
+    <button data-tool="aggregation" title="Agregação: todo ◇— parte (AG)">Agregação</button>
+    <button data-tool="composition" title="Composição: todo ◆— parte (CO)">Composição</button>
+    <button data-tool="inheritance" title="Herança: subclasse —▷ superclasse (H)">Herança</button>
+    <button data-tool="dependency" title="Dependência (D)">Dependência</button>
+    <button data-tool="realization" class="design-only" title="Realização: classe ⇢▷ interface (R)">Realização</button>
+    <div class="dropdown design-only">
+      <button data-dd="1" title="Inserir interface, enum, classe de tecnologia ou da biblioteca">Tecnologia ▾</button>
+      <div class="menu" id="techMenu"></div>
+    </div>
+  </div>
+  <div class="group">
+    <button data-a="undo" id="btnUndo" title="Desfazer (Ctrl+Z)">Desfazer</button>
+    <button data-a="redo" id="btnRedo" title="Refazer (Ctrl+Y)">Refazer</button>
+    <button data-a="del" title="Apagar seleção (Del)">Apagar</button>
+  </div>
+  <div class="group">
+    <button data-a="zoom" title="Enquadrar todo o diagrama (Z)">Zoom Extensão</button>
+    <button data-a="layout" title="Organizar automaticamente (ORG)">Organizar</button>
+  </div>
+  <div class="group">
+    <div class="dropdown">
+      <button data-dd="1" title="Novo, abrir, salvar e exportar">Arquivo ▾</button>
+      <div class="menu">
+        <button data-a="novo">Novo modelo</button>
+        <button data-a="abrir">Abrir… <span class="kbd">Ctrl+O</span></button>
+        <button data-a="salvar">Salvar (.uml.json) <span class="kbd">Ctrl+S</span></button>
+        <div class="hdr">Exportar diagrama atual</div>
+        <button data-a="png">Imagem PNG</button>
+        <button data-a="svg">Imagem SVG (vetorial)</button>
+      </div>
+    </div>
+  </div>
+  <div class="group">
+    <button data-a="req" class="analysis-only accent" title="Identificar classes candidatas a partir de requisitos">Requisitos</button>
+    <button data-a="proj" class="analysis-only accent" title="Gerar ou sincronizar o diagrama de projeto">Gerar Projeto</button>
+    <button data-a="tec" class="design-only accent" title="Gerar Controller/Service/Repository conforme a tecnologia">Classes de Tecnologia</button>
+    <button data-a="code" class="design-only accent" title="Gerar código Java">Código Java</button>
+  </div>
+  <div class="group">
+    <button data-a="help">Ajuda</button>
+  </div>
+</div>
+
+<div id="main">
+  <div id="canvasWrap"><svg id="svg" font-family="Segoe UI, Arial, sans-serif"></svg></div>
+  <aside id="panel"></aside>
+</div>
+
+<div id="cmd">
+  <div id="cmdHistory"></div>
+  <div id="cmdLine"><span id="cmdPrompt">Comando:</span><input id="cmdInput" autocomplete="off" spellcheck="false"></div>
+</div>
+<div id="statusbar">
+  <span id="stCoords">X: 0  Y: 0</span>
+  <span class="sep">|</span><span id="stZoom">100%</span>
+  <button class="tg on" id="stGrid" title="Mostrar/ocultar grade">GRADE</button>
+  <button class="tg on" id="stSnap" title="Alinhar à grade ao mover">SNAP</button>
+  <span class="sep">|</span><span id="stInfo"></span>
+  <span class="spacer"></span>
+  <span id="stDoc"></span>
+</div>
+
+<div id="modalRoot"></div>
+<input type="file" id="fileInput" accept=".json,application/json" hidden>
+
+<script src="js/util.js"></script>
+<script src="js/nlp.js"></script>
+<script src="js/design.js"></script>
+<script src="js/codegen.js"></script>
+<script src="js/app.js"></script>
+<script src="js/requi.js"></script>
+</body>
+</html>

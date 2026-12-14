@@ -1,0 +1,48 @@
+# CASE UML — Diagramas de Classes (Análise e Projeto)
+
+Ferramenta web para modelar diagramas de classes UML seguindo a orientação a objetos, em duas fases:
+
+1. **Análise**: classes com nome, atributos e métodos, *sem* tipos, visibilidade, parâmetros ou retorno.
+   Relacionamentos: associação, agregação, composição, herança e dependência, com multiplicidades, papéis e classe associativa.
+2. **Projeto**: uma nova versão gerada a partir da análise. Nela entram os dados de tecnologia: tipos, visibilidade, parâmetros, retorno, interfaces, enumerações, realização, navegabilidade, classes de tecnologia (Controller, Service, Repository, DAO, View…) e a geração de código **Java**.
+
+Também há uma **análise de requisitos**: a partir de um texto em português, a ferramenta identifica os candidatos a classe (substantivos do domínio), atributos (substantivos que caracterizam outros) e métodos (verbos de ação), cada um com uma probabilidade em %. O operador confirma (**Sim/Não**) cada candidato e a ferramenta sugere o diagrama de análise. Esse passo é opcional: o diagrama pode ser desenhado diretamente.
+
+## Como usar
+
+- **Local**: abra o `index.html` no navegador. Não precisa de servidor nem de internet.
+- **Online**: publicado pelo GitHub Pages.
+
+O modelo é salvo automaticamente no navegador; use **Arquivo → Salvar** para gerar um arquivo `.uml.json` (e **Abrir** para carregá-lo).
+
+### Atalhos
+
+| Ação | Como |
+|---|---|
+| Mover classe | arrastar |
+| Deslocar a vista | arrastar o fundo, botão do meio ou Espaço + arrastar |
+| Zoom | roda do mouse |
+| Apagar | Del |
+| Desfazer / Refazer | Ctrl+Z / Ctrl+Y |
+| Salvar / Abrir | Ctrl+S / Ctrl+O |
+| Linha de comando | começar a digitar com o foco no desenho (como em um CAD) |
+
+Comandos: `C Nome`, `A Origem Destino`, `AG`, `CO`, `H`, `D`, `R`, `AT Classe atributo`, `M Classe metodo`, `DEL`, `U`, `REDO`, `Z`, `ORG`, `REQ`, `PROJ`, `TEC`, `COD`, `AJUDA`.
+
+## Tecnologia do projeto
+
+No diagrama de projeto, com nada selecionado, o painel lateral define: versão do Java, pacote base, framework (Java SE, Spring Boot, Jakarta EE), persistência (memória, JDBC/DAO, JPA/Hibernate, Spring Data), interface (Console, Swing, JavaFX, REST, Servlet/JSP) e arquitetura (camadas, MVC ou somente domínio).
+**Gerar classes de tecnologia** cria as classes de cada camada; **Código Java** gera os fontes e o `pom.xml` (download em `.zip`).
+
+## Estrutura
+
+```
+index.html        interface
+css/style.css     estilo
+js/util.js        utilitários (nomes, download, zip)
+js/nlp.js         análise heurística de requisitos em português
+js/design.js      derivação do projeto, inferência de tipos, classes de tecnologia
+js/codegen.js     geração de código Java
+js/app.js         editor (desenho, interação, painéis, comandos)
+js/requi.js       tela de análise de requisitos
+```
