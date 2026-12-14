@@ -37,11 +37,11 @@ function openRequirements() {
   $('#reqRes', m.el).addEventListener('click', onReqClick);
   $('#reqRes', m.el).addEventListener('change', onReqChange);
   $('#reqHl', m.el).addEventListener('click', e => {
-    const s = e.target.closest('[data-key]');
-    if (!s) return;
-    const card = $(`#reqRes [data-card="${CSS.escape(s.dataset.key)}"]`);
-    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 900); }
+    const s = e.target.closest('[data-key],[data-verb]');
+    if (s) openTermMenu(s); else closeTermMenu();
   });
+  $('#reqHl', m.el).addEventListener('scroll', closeTermMenu);
+  m.el.addEventListener('mousedown', e => { if (!e.target.closest('.term-menu,#reqHl [data-key],#reqHl [data-verb]')) closeTermMenu(); });
   if (REQ && REQ.res.text === ta.value) renderReq(); else if (ta.value.trim()) runAnalysis();
   ta.focus();
 }
@@ -50,9 +50,10 @@ function runAnalysis() {
   const text = $('#reqText').value;
   if (!text.trim()) { $('#reqRes').innerHTML = '<div class="req-empty">Digite ou cole um texto de requisitos.</div>'; return; }
   const res = NLP.analyze(text);
-  const dec = { accept: {}, attrOff: {}, methOff: {}, methCls: {}, relOff: {}, relType: {}, extraOwner: {} };
+  const dec = { accept: {}, attrOff: {}, methOff: {}, methCls: {}, relOff: {}, relType: {}, extraOwner: {}, manualNouns: [], manualMethods: [], collab: [] };
   res.nouns.forEach(n => { dec.accept[n.key] = n.score >= 50; });
   REQ = { res, dec };
+  closeTermMenu();
   renderReq();
   fileChanged();
 }
@@ -76,7 +77,11 @@ function reqDerived() {
     if (acc(cls)) (methodsOf[cls] = methodsOf[cls] || []).push(m); else orphanMethods.push(m);
   });
   const rels = res.rels.filter(r => acc(r.from) && acc(r.to));
-  return { nounBy, attrsOf, orphanAttrs, methodsOf, orphanMethods, rels, acc };
+  const collabs = (dec.collab || []).filter(c => acc(c.from) && acc(c.to) && nounBy[c.from] && nounBy[c.to]).map(c => {
+    const m = c.method && res.methods.find(x => x.id === c.method && !dec.methOff[x.id] && (dec.methCls[x.id] || x.cls) === c.from);
+    return Object.assign({}, c, { methName: m ? m.name : '' });
+  });
+  return { nounBy, attrsOf, orphanAttrs, methodsOf, orphanMethods, rels, collabs, acc };
 }
 
 const pctColor = p => (p >= 70 ? '#3fb950' : p >= 50 ? '#9be36b' : p >= 30 ? '#d29922' : '#8b949e');
@@ -102,8 +107,19 @@ function renderReq() {
       }).join('');
       const meths = (D.methodsOf[n.key] || []).map(m => `<div class="item"><input type="checkbox" data-meth="${E(m.id)}"${dec.methOff[m.id] ? '' : ' checked'}> ${pctBar(m.prob)} <span>${E(m.name)}()</span>
           <select data-mcls="${E(m.id)}" title="Mover para outra classe">${classOpts(dec.methCls[m.id] || m.cls)}</select></div>`).join('');
+      // classes colaborativas: outras classes de que esta depende para realizar um método
+      const myMeths = (D.methodsOf[n.key] || []).filter(m => !dec.methOff[m.id]);
+      const collabs = D.collabs.filter(c => c.from === n.key).map(c => `<div class="item collab"><span class="dep">⇢</span> <span class="cto">${E(D.nounBy[c.to].name)}</span>
+          <span class="muted">${c.methName ? 'para ' + E(c.methName) + '()' : 'em geral'}</span><button class="x" data-cdel="${E(c.id)}" title="Remover colaboração">×</button></div>`).join('');
+      const usedBy = D.collabs.filter(c => c.to === n.key).map(c => D.nounBy[c.from].name);
+      const others = accepted.filter(x => x.key !== n.key);
+      const addRow = others.length ? `<div class="item collab-add">
+          <select data-cto="${E(n.key)}"><option value="">colabora com…</option>${others.map(x => `<option value="${E(x.key)}">${E(x.name)}</option>`).join('')}</select>
+          <select data-cmeth="${E(n.key)}"><option value="">para o método… (opcional)</option>${myMeths.map(m => `<option value="${E(m.id)}">${E(m.name)}()</option>`).join('')}</select>
+          <button data-cadd="${E(n.key)}">+ colaboradora</button></div>` : '<span class="muted"> aceite outra classe para indicar colaboração</span>';
       body = `<div class="cand-body"><div class="sub"><b>Atributos</b>${attrs || ' <span class="muted">nenhum identificado</span>'}</div>
-        <div class="sub"><b>Métodos</b>${meths || ' <span class="muted">nenhum identificado</span>'}</div></div>`;
+        <div class="sub"><b>Métodos</b>${meths || ' <span class="muted">nenhum identificado</span>'}</div>
+        <div class="sub"><b>Colaboradoras (dependência)</b>${collabs}${addRow}${usedBy.length ? `<div class="muted">É colaboradora de: ${E(usedBy.join(', '))}</div>` : ''}</div></div>`;
     } else if (!n.system) {
       const owners = Object.keys(n.owned).filter(D.acc).map(k => D.nounBy[k].name);
       body = `<div class="cand-body muted">${owners.length ? `→ será atributo de <b>${E(owners.join(', '))}</b>` : '→ descartado'}
@@ -142,6 +158,8 @@ function renderReq() {
     ${main.map(card).join('') || '<p class="muted">Nenhum candidato.</p>'}
     ${low.length ? `<details><summary>Outros substantivos com baixa probabilidade (${low.length})</summary>${low.map(card).join('')}</details>` : ''}
     <h4>Relacionamentos sugeridos</h4>${rels || '<p class="muted">Nenhum relacionamento entre as classes aceitas.</p>'}
+    ${D.collabs.length ? `<h4>Colaborações indicadas <span class="muted">— viram dependências no diagrama</span></h4>${D.collabs.map(c => `<div class="item collab"><b>${E(D.nounBy[c.from].name)}</b> <span class="dep">⇢</span> <b>${E(D.nounBy[c.to].name)}</b>
+      <span class="muted">${c.methName ? 'para ' + E(c.methName) + '()' : 'dependência'}</span><button class="x" data-cdel="${E(c.id)}" title="Remover colaboração">×</button></div>`).join('')}` : ''}
     ${orphM ? `<h4>Métodos sem classe</h4>${orphM}` : ''}`;
   renderHighlight();
 }
@@ -153,19 +171,23 @@ function renderHighlight() {
   const text = res.text;
   const D = reqDerived();
   const marks = [];
+  const CLS = { class: 'n-cls', attr: 'n-attr', method: 'v', none: 'n-other' };
   res.spans.nouns.forEach(s => {
     const n = D.nounBy[s.key];
     if (!n) return;
-    const cls = n.system ? 'n-other' : D.acc(s.key) ? 'n-cls' : (Object.keys(n.owned).some(D.acc) || (dec.extraOwner[s.key] && D.acc(dec.extraOwner[s.key])) ? 'n-attr' : 'n-other');
-    marks.push({ s: s.s, e: s.e, cls, key: s.key, title: `${n.name}: classe ${n.score}% · atributo ${n.attrScore}%` });
+    const t = nounState(s.key, D);
+    marks.push({ s: s.s, e: s.e, cls: CLS[t.kind], key: s.key, title: `${n.name}: ${t.label} — clique para classificar (classe ${n.score}% · atributo ${n.attrScore}%)` });
   });
-  res.spans.verbs.forEach(v => marks.push({ s: v.s, e: v.e, cls: 'v', title: `verbo → ${v.inf}` }));
+  res.spans.verbs.forEach(v => {
+    const t = verbState(v.inf, D);
+    marks.push({ s: v.s, e: v.e, cls: CLS[t.kind], verb: v.inf, title: `verbo “${v.inf}”: ${t.label} — clique para classificar` });
+  });
   marks.sort((a, b) => a.s - b.s || b.e - a.e);
   let out = '', pos = 0;
   marks.forEach(m => {
     if (m.s < pos) return;
     out += U.esc(text.slice(pos, m.s));
-    out += `<span class="${m.cls}"${m.key ? ` data-key="${U.esc(m.key)}"` : ''} title="${U.esc(m.title)}">${U.esc(text.slice(m.s, m.e))}</span>`;
+    out += `<span class="${m.cls}"${m.key ? ` data-key="${U.esc(m.key)}"` : ''}${m.verb ? ` data-verb="${U.esc(m.verb)}"` : ''} title="${U.esc(m.title)}">${U.esc(text.slice(m.s, m.e))}</span>`;
     pos = m.e;
   });
   out += U.esc(text.slice(pos));
@@ -178,17 +200,21 @@ function onReqClick(e) {
   const { dec, res } = REQ;
   if (b.dataset.yes) { dec.accept[b.dataset.yes] = true; renderReq(); }
   else if (b.dataset.no) { dec.accept[b.dataset.no] = false; renderReq(); }
-  else if (b.dataset.addcls !== undefined) {
+  else if (b.dataset.cadd) {
+    const from = b.dataset.cadd, card = b.closest('.cand');
+    const to = $(`select[data-cto]`, card).value, method = $(`select[data-cmeth]`, card).value;
+    if (!to) { $(`select[data-cto]`, card).focus(); return; }
+    dec.collab = dec.collab || [];
+    if (!dec.collab.some(c => c.from === from && c.to === to && c.method === method)) dec.collab.push({ id: U.uid(), from, to, method });
+    renderReq();
+  } else if (b.dataset.cdel) {
+    dec.collab = (dec.collab || []).filter(c => c.id !== b.dataset.cdel);
+    renderReq();
+  } else if (b.dataset.addcls !== undefined) {
     const inp = $('#reqNew');
     const name = inp.value.trim();
     if (!name) return;
-    const key = U.strip(name.toLowerCase());
-    let n = res.nouns.find(x => x.key === key);
-    if (!n) {
-      n = { key, name: U.pascal(name), attrName: U.camel(name, true), head: key, count: 0, subj: 0, objAct: 0, objSys: 0, hasSubj: 0, ownsCount: 0, owned: {}, ofCount: 0, isa: 0, hasItemSing: 0, hasItemPlur: 0, score: 100, attrScore: 0, manual: true };
-      res.nouns.unshift(n);
-    }
-    dec.accept[key] = true;
+    dec.accept[addManualNoun(name)] = true;
     renderReq();
   }
   fileChanged();
@@ -234,6 +260,11 @@ function buildFromRequirements() {
       multFrom: type === 'inheritance' ? '' : r.multFrom, multTo: type === 'inheritance' ? '' : r.multTo, roleFrom: '', roleTo: '', assocClass: '', nav: 'none'
     });
   });
+  D.collabs.forEach(c => {
+    if (!idOf[c.from] || !idOf[c.to]) return;
+    out.relations.push({ id: U.uid(), type: 'dependency', from: idOf[c.from], to: idOf[c.to], name: c.methName ? c.methName + '()' : 'use',
+      multFrom: '', multTo: '', roleFrom: '', roleTo: '', assocClass: '', nav: 'none' });
+  });
   autoLayout(out, 'analysis');
   return out;
 }
@@ -262,4 +293,138 @@ function applyRequirements(closeModal) {
   choose('Gerar diagrama da análise', `O diagrama de análise já tem ${a.classes.length} classe(s). O que fazer com as ${built.classes.length} classe(s) sugerida(s)?${st.doc.design ? '<p class="muted">O diagrama de projeto será atualizado para continuar consistente com a análise.</p>' : ''}`, [
     { label: 'Substituir o diagrama', value: 'replace', cls: 'primary' }, { label: 'Adicionar ao lado', value: 'add' }, { label: 'Cancelar', value: null }
   ]).then(v => { if (v) apply(v); });
+}
+
+/* ---------- itens incluídos pelo operador (guardados nas decisões, para sobreviver a reabrir o arquivo) ---------- */
+function makeManualNoun(name) {
+  const key = U.strip(name.toLowerCase());
+  return { key, label: name.toLowerCase(), name: U.pascal(name), attrName: U.camel(name, true), head: key, count: 0, subj: 0, objAct: 0, objSys: 0, hasSubj: 0, ownsCount: 0, owned: {}, ofCount: 0, isa: 0, hasItemSing: 0, hasItemPlur: 0, score: 100, attrScore: 0, manual: true };
+}
+function addManualNoun(name) {
+  const { res, dec } = REQ;
+  const key = U.strip(name.toLowerCase());
+  if (!res.nouns.some(x => x.key === key)) {
+    (dec.manualNouns = dec.manualNouns || []).push({ key, name });
+    res.nouns.unshift(makeManualNoun(name));
+  }
+  return key;
+}
+function addManualMethod(mm) {
+  const { res, dec } = REQ;
+  dec.manualMethods = dec.manualMethods || [];
+  if (!dec.manualMethods.some(x => x.id === mm.id)) dec.manualMethods.push(mm);
+  if (!res.methods.some(x => x.id === mm.id)) res.methods.push(Object.assign({ fromSubj: false, lex: true, count: 1, prob: 100, manual: true }, mm));
+  delete dec.methOff[mm.id]; delete dec.methCls[mm.id];
+}
+function removeManualMethods(pred) {
+  const { res, dec } = REQ;
+  dec.manualMethods = (dec.manualMethods || []).filter(m => !pred(m));
+  res.methods = res.methods.filter(m => !(m.manual && pred(m)));
+}
+/* reaplica os itens manuais sobre uma análise refeita a partir do texto */
+function applyReqManual(R) {
+  const { res, dec } = R;
+  dec.manualNouns = Array.isArray(dec.manualNouns) ? dec.manualNouns : [];
+  dec.manualMethods = Array.isArray(dec.manualMethods) ? dec.manualMethods : [];
+  dec.manualNouns.forEach(mn => { if (mn && mn.name && !res.nouns.some(n => n.key === mn.key)) res.nouns.unshift(makeManualNoun(mn.name)); });
+  dec.manualMethods.forEach(mm => { if (mm && mm.id && !res.methods.some(m => m.id === mm.id)) res.methods.push(Object.assign({ fromSubj: false, lex: true, count: 1, prob: 100, manual: true }, mm)); });
+}
+
+/* ---------- classificação de um termo do texto: classe, atributo, método ou descartado ---------- */
+function nounState(key, D = reqDerived()) {
+  const { res, dec } = REQ;
+  const n = D.nounBy[key];
+  if (n && D.acc(key)) return { kind: 'class', label: 'classe' };
+  const owners = Object.keys(D.attrsOf).filter(o => D.attrsOf[o].some(a => a.key === key) && !dec.attrOff[o + '|' + key]);
+  if (owners.length) return { kind: 'attr', owners, label: 'atributo de ' + owners.map(o => D.nounBy[o].name).join(', ') };
+  const meths = res.methods.filter(m => m.src === key && !dec.methOff[m.id] && D.acc(dec.methCls[m.id] || m.cls));
+  if (meths.length) return { kind: 'method', label: 'método de ' + meths.map(m => D.nounBy[dec.methCls[m.id] || m.cls].name).join(', ') };
+  return { kind: 'none', label: 'descartado' };
+}
+const verbMethods = inf => REQ.res.methods.filter(m => m.verb === inf && !m.src);
+function verbState(inf, D = reqDerived()) {
+  const dec = REQ.dec;
+  const on = verbMethods(inf).filter(m => !dec.methOff[m.id] && D.acc(dec.methCls[m.id] || m.cls));
+  if (on.length) return { kind: 'method', label: 'método de ' + [...new Set(on.map(m => D.nounBy[dec.methCls[m.id] || m.cls].name))].join(', ') };
+  return { kind: 'none', label: 'descartado' };
+}
+/* nome do método a partir de um substantivo: "remoção" -> "remover"; outros viram camelCase */
+function methodNameFromNoun(n) {
+  const words = (n.label || n.key).split(' ');
+  const v = NLP.nominalVerb(words[0]);
+  return v ? v + (words.length > 1 ? U.pascal(words.slice(1).filter(w => w !== 'de').join(' '), true) : '') : U.camel(n.label || n.key, true);
+}
+/* tira o termo de qualquer papel (classe, atributo, método criado a partir dele) */
+function discardNoun(key) {
+  const { res, dec } = REQ;
+  const n = res.nouns.find(x => x.key === key);
+  dec.accept[key] = false;
+  delete dec.extraOwner[key];
+  Object.keys(n ? n.owned : {}).forEach(o => { if (o !== key) dec.attrOff[o + '|' + key] = true; });
+  removeManualMethods(m => m.src === key);
+}
+function classifyNoun(key, kind, cls) {
+  const { res, dec } = REQ;
+  const n = res.nouns.find(x => x.key === key);
+  if (!n) return;
+  discardNoun(key);
+  if (kind === 'class') dec.accept[key] = true;
+  else if (kind === 'attr') { dec.extraOwner[key] = cls; delete dec.attrOff[cls + '|' + key]; Object.keys(n.owned).forEach(o => { if (o !== cls) dec.attrOff[o + '|' + key] = true; }); }
+  else if (kind === 'method') {
+    const name = methodNameFromNoun(n);
+    addManualMethod({ id: 'mn:' + key + '|' + cls, cls, name, verb: name, src: key });
+  }
+}
+function classifyVerb(inf, kind, cls) {
+  const { dec } = REQ;
+  const ms = verbMethods(inf);
+  if (kind === 'none') { ms.forEach(m => { dec.methOff[m.id] = true; }); return; }
+  // método da classe escolhida: reaproveita o candidato do verbo (o primeiro) e desliga os demais
+  const keep = ms.find(m => (dec.methCls[m.id] || m.cls) === cls) || ms.find(m => !m.manual) || ms[0];
+  ms.forEach(m => { dec.methOff[m.id] = m !== keep; });
+  if (keep) { delete dec.methOff[keep.id]; if (keep.cls === cls) delete dec.methCls[keep.id]; else dec.methCls[keep.id] = cls; }
+  else addManualMethod({ id: 'mv:' + inf + '|' + cls, cls, name: inf, verb: inf });
+}
+
+function closeTermMenu() { const m = $('.term-menu'); if (m) m.remove(); }
+function openTermMenu(span) {
+  closeTermMenu();
+  if (!REQ) return;
+  const E = U.esc, D = reqDerived();
+  const key = span.dataset.key, inf = span.dataset.verb;
+  const state = key ? nounState(key, D) : verbState(inf, D);
+  const classes = REQ.res.nouns.filter(n => D.acc(n.key) && n.key !== key);
+  const sel = (what, cur) => classes.length
+    ? `<select data-tm="${what}"><option value="">escolha a classe…</option>${classes.map(n => `<option value="${E(n.key)}"${n.key === cur ? ' selected' : ''}>${E(n.name)}</option>`).join('')}</select>`
+    : '<span class="muted">nenhuma classe aceita</span>';
+  const curOwner = state.kind === 'attr' ? state.owners[0] : '';
+  const curMeth = inf ? (verbMethods(inf).filter(m => !REQ.dec.methOff[m.id]).map(m => REQ.dec.methCls[m.id] || m.cls)[0] || '') : '';
+  const menu = document.createElement('div');
+  menu.className = 'term-menu';
+  menu.innerHTML = `<div class="tm-h">“${E(span.textContent)}” <span class="muted">— ${E(state.label)}</span></div>
+    ${key ? `<button data-tm="class" class="${state.kind === 'class' ? 'on' : ''}">É uma classe</button>
+    <div class="tm-row"><span>Atributo de</span>${sel('attr', curOwner)}</div>` : ''}
+    <div class="tm-row"><span>Método de</span>${sel('method', curMeth)}</div>
+    <div class="tm-foot"><button data-tm="none" class="${state.kind === 'none' ? 'on' : ''}">Descartar</button>
+      ${key && $(`#reqRes [data-card="${CSS.escape(key)}"]`) ? '<button data-tm="card">Ver na lista</button>' : ''}</div>`;
+  document.body.appendChild(menu);
+  const r = span.getBoundingClientRect();
+  const mw = menu.offsetWidth, mh = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + 'px';
+  menu.style.top = (r.bottom + 4 + mh > innerHeight ? r.top - mh - 4 : r.bottom + 4) + 'px';
+  const apply = (kind, cls) => {
+    if (key) classifyNoun(key, kind, cls); else classifyVerb(inf, kind, cls);
+    closeTermMenu(); renderReq(); fileChanged();
+  };
+  menu.addEventListener('click', e => {
+    const b = e.target.closest('button[data-tm]');
+    if (!b) return;
+    if (b.dataset.tm === 'card') {
+      const card = $(`#reqRes [data-card="${CSS.escape(key)}"]`);
+      const det = card.closest('details'); if (det) det.open = true;
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 900);
+      closeTermMenu();
+    } else apply(b.dataset.tm);
+  });
+  menu.addEventListener('change', e => { const s = e.target.closest('select[data-tm]'); if (s && s.value) apply(s.dataset.tm, s.value); });
 }

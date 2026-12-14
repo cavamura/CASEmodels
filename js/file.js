@@ -1,14 +1,14 @@
 'use strict';
-/* Arquivo do modelo (.caseuml): novo, abrir, salvar e salvar como.
+/* Arquivo do modelo (.lcj): novo, abrir, salvar e salvar como.
    O arquivo guarda os requisitos (texto e decisões Sim/Não da análise OO e da estruturada), o DFD, a análise, o projeto e a vista de cada diagrama. */
-const FILE_EXT = '.caseuml';
+const FILE_EXT = '.lcj';
 const FILE_FORMAT = 'CASE-UML';
 const FILE_VERSION = 2;
-const FILE_MIME = 'application/x-caseuml+json';
+const FILE_MIME = 'application/x-lcj+json';
 const FILE_KEY = 'case-uml:file';   // arquivo atual e decisões dos requisitos, para sobreviver a um recarregamento
 const FS_API = typeof window.showSaveFilePicker === 'function' && typeof window.showOpenFilePicker === 'function';
-const SAVE_TYPES = [{ description: 'Modelo CASE UML (*.caseuml)', accept: { [FILE_MIME]: [FILE_EXT] } }];
-const OPEN_TYPES = [{ description: 'Modelo CASE UML (*.caseuml, *.uml.json)', accept: { [FILE_MIME]: [FILE_EXT], 'application/json': ['.json'] } }];
+const SAVE_TYPES = [{ description: 'Modelo CASE UML (*.lcj)', accept: { [FILE_MIME]: [FILE_EXT] } }];
+const OPEN_TYPES = [{ description: 'Modelo CASE UML (*.lcj)', accept: { [FILE_MIME]: [FILE_EXT, '.caseuml'], 'application/json': ['.json'] } }];   // .caseuml e .uml.json: versões anteriores
 
 const FILE = { handle: null, name: '', saved: '', dirty: false };   // saved: assinatura do conteúdo na última gravação/abertura
 
@@ -26,7 +26,11 @@ function restoreReq(text, dec) {
     const base = {};
     DEC_KEYS.forEach(k => { base[k] = Object.assign({}, dec[k] || {}); });
     res.nouns.forEach(n => { if (!(n.key in base.accept)) base.accept[n.key] = n.score >= 50; });
+    base.manualNouns = Array.isArray(dec.manualNouns) ? dec.manualNouns : [];
+    base.manualMethods = Array.isArray(dec.manualMethods) ? dec.manualMethods : [];
+    base.collab = Array.isArray(dec.collab) ? dec.collab.filter(c => c && c.from && c.to) : [];
     REQ = { res, dec: base };
+    applyReqManual(REQ);
   } catch (e) { REQ = null; }
 }
 function hash(str) {   // cyrb53: assinatura curta do conteúdo
@@ -39,7 +43,7 @@ function hash(str) {   // cyrb53: assinatura curta do conteúdo
 const signature = () => hash(JSON.stringify([st.doc, reqDecisions(), dfdDecisions()]));
 const isDirty = () => signature() !== FILE.saved;
 const hasContent = () => !!(st.doc.analysis.classes.length || (st.doc.design && st.doc.design.classes.length) || (st.doc.dfd && st.doc.dfd.nodes.length) || (st.doc.requirements || '').trim());
-const baseName = n => String(n || '').replace(/\.caseuml$/i, '').replace(/\.uml\.json$/i, '').replace(/\.json$/i, '');
+const baseName = n => String(n || '').replace(/\.(lcj|caseuml)$/i, '').replace(/\.uml\.json$/i, '').replace(/\.json$/i, '');
 
 function buildFile() {
   return {
@@ -55,7 +59,7 @@ function buildFile() {
   };
 }
 
-/* lê .caseuml e também o formato antigo (.uml.json, que era o próprio documento) */
+/* lê .lcj (e .caseuml, a extensão anterior) e também o formato antigo (.uml.json, que era o próprio documento) */
 function parseFile(text, fileName) {
   let d;
   try { d = JSON.parse(text); } catch (e) { throw new Error('o arquivo não é um modelo CASE UML válido'); }
@@ -121,7 +125,7 @@ function askFileName(suggested) {
     obs.observe($('#modalRoot'), { childList: true });
   });
 }
-const withExt = n => (/\.caseuml$/i.test(n) ? n : baseName(n) + FILE_EXT);
+const withExt = n => (/\.lcj$/i.test(n) ? n : baseName(n) + FILE_EXT);
 function adoptName(fileName) {
   // um modelo ainda sem nome recebe o nome do arquivo
   if (!st.doc.name || st.doc.name === newDoc().name) { st.doc.name = baseName(fileName); persist(); renderPanel(); }
@@ -189,7 +193,7 @@ function loadModel(text, fileName, handle) {
     if (doc.dfd.nodes.length) parts.push(`${doc.dfd.nodes.length} elemento(s) no DFD`);
     if (doc.requirements.trim()) parts.push('requisitos');
     log(`Modelo "${doc.name}" aberto de "${fileName}": ${parts.join(', ')}.`, 'ok');
-    if (legacy) log('Arquivo no formato antigo (.uml.json). Use Salvar para gravá-lo como .caseuml.');
+    if (legacy) log('Arquivo no formato antigo (.uml.json). Use Salvar para gravá-lo como .lcj.');
   } catch (err) { log(`Não foi possível abrir "${fileName}": ${err.message}`, 'err'); }
 }
 async function openFile() {
@@ -206,7 +210,7 @@ $('#fileInput').addEventListener('change', e => {
   if (f) f.text().then(t => loadModel(t, f.name, null));
 });
 
-/* arrastar um arquivo .caseuml para a janela */
+/* arrastar um arquivo .lcj para a janela */
 window.addEventListener('dragover', e => {
   if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
 });
@@ -216,7 +220,7 @@ window.addEventListener('drop', async e => {
   const item = e.dataTransfer.items && e.dataTransfer.items[0];
   const handleP = item && item.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
   const f = e.dataTransfer.files[0];
-  if (!/\.(caseuml|json)$/i.test(f.name)) return log(`"${f.name}" não é um modelo (.caseuml).`, 'err');
+  if (!/\.(lcj|caseuml|json)$/i.test(f.name)) return log(`"${f.name}" não é um modelo (.lcj).`, 'err');
   const handle = await handleP;
   if (!(await confirmDiscard('Abrir modelo'))) return;
   loadModel(await f.text(), f.name, handle && handle.kind === 'file' ? handle : null);

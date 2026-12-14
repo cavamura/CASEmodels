@@ -569,6 +569,8 @@ const NLP = (() => {
     return { nouns: nounList, methods: methodList, rels: relList, events, spans: { nouns: nounSpans, verbs: verbSpans }, text };
   }
 
-  return { analyze, singular, tokenize };
+  /* verbo da forma nominal: "remoção" -> "remover" */
+  const nominalVerb = w => NOMINAL[strip(String(w).toLowerCase())] || null;
+  return { analyze, singular, tokenize, nominalVerb };
 })();
 if (typeof module !== 'undefined') module.exports = NLP;

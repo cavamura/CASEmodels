@@ -193,7 +193,7 @@ function relSVG(r, pts, th, selected, phase) {
   const txt = (p, s, anchor = 'middle', extra = '') =>
     `<text x="${f1(p[0])}" y="${f1(p[1] + 4)}" text-anchor="${anchor}" font-size="12" fill="${selected ? th.sel : th.label}" stroke="${th.bg}" stroke-width="3" paint-order="stroke"${extra}>${U.esc(s)}</text>`;
   let labels = '';
-  if (r.name) labels += txt([mid[0] + nm[0] * 10, mid[1] + nm[1] * 10], r.type === 'dependency' && !/^«/.test(r.name) ? '«' + r.name + '»' : r.name, 'middle', ' font-style="italic"');
+  if (r.name) labels += txt([mid[0] + nm[0] * 10, mid[1] + nm[1] * 10], r.type === 'dependency' && !/^«/.test(r.name) && !/\(/.test(r.name) ? '«' + r.name + '»' : r.name, 'middle', ' font-style="italic"');
   const endLbl = (p, u, mult, role) => {
     const nn = nrm(u);
     if (mult) labels += txt([p[0] + u[0] * 18 + nn[0] * 11, p[1] + u[1] * 18 + nn[1] * 11], mult);
@@ -691,7 +691,7 @@ function showHelp() {
     body: `
 <h4>Fluxo de trabalho</h4>
 <ol>
-<li><b>Análise de requisitos</b> (opcional): botão <b>Requisitos</b>. Cole o texto; a ferramenta aponta substantivos (classes e atributos) e verbos (métodos) com a probabilidade de cada um. Marque <b>Sim/Não</b> em cada candidato e clique em <b>Gerar diagrama da análise</b>.</li>
+<li><b>Análise de requisitos</b> (opcional): botão <b>Requisitos</b>. Cole o texto; a ferramenta aponta substantivos (classes e atributos) e verbos (métodos) com a probabilidade de cada um. Marque <b>Sim/Não</b> em cada candidato e clique em <b>Gerar diagrama da análise</b>. Clicar num termo do texto destacado permite reclassificá-lo como <b>classe</b>, <b>atributo</b> ou <b>método</b> de uma classe, ou <b>descartá-lo</b>. No cartão de uma classe aceita, <b>Colaboradoras</b> indica outras classes de que ela depende para realizar um método; elas viram <b>dependências</b> no diagrama.</li>
 <li><b>Diagrama de análise</b>: classes com nome, atributos e métodos, <i>sem tipos, visibilidade ou retorno</i>. Relacionamentos: associação, agregação, composição, herança e dependência.</li>
 <li><b>Consistência</b>: análise e projeto ficam ligados. Excluir ou renomear uma classe, atributo, método ou relacionamento num diagrama reflete no outro; o que é incluído na análise aparece no projeto; o que nasce no projeto (tecnologia) fica só nele. O indicador na barra de status lista divergências e oferece correções.</li>
 <li><b>DFD</b> (análise estruturada, aba <b>DFD</b>): processos (○), terminadores (▭), depósitos de dados (═) e fluxos (→). O botão <b>Requisitos</b> do DFD aponta, no mesmo texto, os verbos de ação (processos), quem age ou recebe dados (terminadores) e os dados mantidos (depósitos); marque Sim/Não e gere o diagrama. O painel verifica as regras: todo fluxo passa por um processo, todo processo tem entrada e saída.</li>
@@ -705,7 +705,7 @@ function showHelp() {
 </ul>
 <h4>Teclado</h4>
 <ul>
-<li><b>Del</b> apaga · <b>Esc</b> cancela · <b>Ctrl+Z / Ctrl+Y</b> desfaz/refaz · <b>Ctrl+S</b> salva · <b>Ctrl+Shift+S</b> salva como · <b>Ctrl+O</b> abre (ou arraste um arquivo <code>.caseuml</code> para a janela)</li>
+<li><b>Del</b> apaga · <b>Esc</b> cancela · <b>Ctrl+Z / Ctrl+Y</b> desfaz/refaz · <b>Ctrl+S</b> salva · <b>Ctrl+Shift+S</b> salva como · <b>Ctrl+O</b> abre (ou arraste um arquivo <code>.lcj</code> para a janela)</li>
 <li>Digitar com o foco no desenho escreve na <b>linha de comando</b> (como no CAD). <b>Enter</b> vazio repete o último comando.</li>
 </ul>
 <h4>Comandos</h4>
@@ -720,7 +720,7 @@ function showHelp() {
 <tr><td>No DFD: P · T · DEP [nome] · F · REQ · CHK</td><td>processo · terminador · depósito · fluxo · requisitos (DFD) · verificar regras do DFD</td></tr>
 <tr><td>NOVO · ABRIR · SALVAR · SALVARCOMO (SC) · PNG · SVG</td><td>arquivos e exportação</td></tr>
 </table>
-<p class="muted">O modelo é guardado automaticamente no navegador. Use <b>Salvar</b> para gravar o modelo completo (requisitos, DFD, análise e projeto) num arquivo <code>.caseuml</code>; <b>Abrir</b> lê <code>.caseuml</code> e também o formato antigo <code>.uml.json</code>.</p>`,
+<p class="muted">O modelo é guardado automaticamente no navegador. Use <b>Salvar</b> para gravar o modelo completo (requisitos, DFD, análise e projeto) num arquivo <code>.lcj</code>; <b>Abrir</b> lê <code>.lcj</code> e também os formatos anteriores (<code>.caseuml</code> e <code>.uml.json</code>).</p>`,
     buttons: [{ label: 'Fechar', cls: 'primary' }]
   });
 }
@@ -1040,6 +1040,7 @@ function log(msg, cls = '') {
 const isTyping = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 document.addEventListener('keydown', e => {
   const modalOpen = $('#modalRoot').children.length > 0;
+  if (e.key === 'Escape' && $('.term-menu')) { closeTermMenu(); return; }
   if (e.key === 'Escape' && modalOpen) { const all = $$('#modalRoot .modal-bg'); all[all.length - 1].remove(); return; }
   if (modalOpen) return;
   const typing = isTyping(e.target);
@@ -1190,5 +1191,5 @@ $('#techMenu').innerHTML = TECH_PRESETS.map((p, i) => p.hdr ? `<div class="hdr">
   updateToolbar();
   updateConsistencyBadge();
   if (M().classes.length) zoomExtent(); else render();
-  log('CASE UML pronto. Digite AJUDA ou clique em “Ajuda”. O modelo é guardado automaticamente neste navegador; use Ctrl+S para gravá-lo num arquivo .caseuml.');
+  log('CASE UML pronto. Digite AJUDA ou clique em “Ajuda”. O modelo é guardado automaticamente neste navegador; use Ctrl+S para gravá-lo num arquivo .lcj.');
 })();

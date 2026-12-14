@@ -6,7 +6,7 @@ Ferramenta web para modelar diagramas de classes UML seguindo a orientação a o
    Relacionamentos: associação, agregação, composição, herança e dependência, com multiplicidades, papéis e classe associativa.
 2. **Projeto**: uma nova versão gerada a partir da análise. Nela entram os dados de tecnologia: tipos, visibilidade, parâmetros, retorno, interfaces, enumerações, realização, navegabilidade, classes de tecnologia (Controller, Service, Repository, DAO, View…) e a geração de código **Java**.
 
-Também há uma **análise de requisitos**: a partir de um texto em português, a ferramenta identifica os candidatos a classe (substantivos do domínio), atributos (substantivos que caracterizam outros) e métodos (verbos de ação), cada um com uma probabilidade em %. O operador confirma (**Sim/Não**) cada candidato e a ferramenta sugere o diagrama de análise. Esse passo é opcional: o diagrama pode ser desenhado diretamente.
+Também há uma **análise de requisitos**: a partir de um texto em português, a ferramenta identifica os candidatos a classe (substantivos do domínio), atributos (substantivos que caracterizam outros) e métodos (verbos de ação), cada um com uma probabilidade em %. O operador confirma (**Sim/Não**) cada candidato e a ferramenta sugere o diagrama de análise. Clicando num termo do texto destacado, o operador reclassifica-o como **classe**, **atributo** ou **método** de uma classe aceita, ou o **descarta** quando a ferramenta errou. No cartão de cada classe aceita, a seção **Colaboradoras (dependência)** indica outras classes candidatas de que ela depende para realizar uma ação, opcionalmente ligada a um dos seus métodos (ex.: `Pedido ⇢ Produto` para `calcularTotal()`); cada colaboração vira uma **dependência** no diagrama de análise, com o nome do método. Esse passo é opcional: o diagrama pode ser desenhado diretamente.
 
 ## DFD — diagrama de fluxo de dados (análise estruturada)
 
@@ -50,9 +50,9 @@ Os dois diagramas ficam ligados por identificadores (rastreabilidade):
 - **Local**: abra o `index.html` no navegador. Não precisa de servidor nem de internet.
 - **Online**: publicado pelo GitHub Pages.
 
-### Arquivo do modelo (`.caseuml`)
+### Arquivo do modelo (`.lcj`)
 
-O modelo é guardado automaticamente no navegador, mas o trabalho completo fica num arquivo de extensão própria, **`.caseuml`**, com:
+O modelo é guardado automaticamente no navegador, mas o trabalho completo fica num arquivo de extensão própria, **`.lcj`**, com:
 
 - os **requisitos**: o texto e as decisões do operador nas duas análises (OO: Sim/Não das classes, atributos, métodos e relacionamentos; estruturada: Sim/Não, nomes e fluxos do DFD);
 - o **DFD**;
@@ -62,14 +62,14 @@ O modelo é guardado automaticamente no navegador, mas o trabalho completo fica 
 | Menu Arquivo | O que faz |
 |---|---|
 | Novo modelo | começa um modelo vazio (pergunta se deseja salvar as alterações) |
-| Abrir… (Ctrl+O) | lê um `.caseuml` (ou um `.uml.json` de versões anteriores). Também é possível arrastar o arquivo para a janela |
+| Abrir… (Ctrl+O) | lê um `.lcj` (ou um `.caseuml` / `.uml.json` de versões anteriores). Também é possível arrastar o arquivo para a janela |
 | Salvar (Ctrl+S) | grava no arquivo atual; na primeira vez pergunta o nome |
 | Salvar como… (Ctrl+Shift+S) | grava com outro nome |
 
 No Chrome e no Edge a ferramenta grava diretamente no arquivo escolhido (Salvar regrava o mesmo arquivo). Nos demais navegadores o arquivo é baixado para a pasta de downloads.
 A barra de status mostra o arquivo atual e a marca **• não salvo** quando há alterações ainda não gravadas.
 
-O `.caseuml` é um JSON (`"format": "CASE-UML"`, `"formatVersion": 2`), legível e fácil de versionar no git.
+O `.lcj` é um JSON (`"format": "CASE-UML"`, `"formatVersion": 2`), legível e fácil de versionar no git.
 
 ### Atalhos
 
@@ -103,5 +103,5 @@ js/app.js         editor (desenho, interação, painéis, comandos)
 js/requi.js       tela de análise de requisitos (classes)
 js/dfd.js         editor do DFD (desenho, layout, verificação das regras, painel)
 js/dfdreq.js      análise estruturada dos requisitos (processos, terminadores, depósitos, fluxos)
-js/file.js        arquivo do modelo (.caseuml): novo, abrir, salvar, salvar como
+js/file.js        arquivo do modelo (.lcj): novo, abrir, salvar, salvar como
 ```
