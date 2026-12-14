@@ -54,6 +54,7 @@ function runAnalysis() {
   res.nouns.forEach(n => { dec.accept[n.key] = n.score >= 50; });
   REQ = { res, dec };
   renderReq();
+  fileChanged();
 }
 
 /* derivações a partir das decisões do operador */
@@ -190,6 +191,7 @@ function onReqClick(e) {
     dec.accept[key] = true;
     renderReq();
   }
+  fileChanged();
 }
 function onReqChange(e) {
   const t = e.target, d = REQ && REQ.dec;
@@ -198,10 +200,11 @@ function onReqChange(e) {
   else if (t.dataset.meth) d.methOff[t.dataset.meth] = !t.checked;
   else if (t.dataset.rel) d.relOff[t.dataset.rel] = !t.checked;
   else if (t.dataset.rtype) d.relType[t.dataset.rtype] = t.value;
-  else if (t.dataset.mcls) { if (t.value) d.methCls[t.dataset.mcls] = t.value; else delete d.methCls[t.dataset.mcls]; renderReq(); return; }
-  else if (t.dataset.owner) { d.extraOwner[t.dataset.owner] = t.value; renderReq(); return; }
+  else if (t.dataset.mcls) { if (t.value) d.methCls[t.dataset.mcls] = t.value; else delete d.methCls[t.dataset.mcls]; renderReq(); fileChanged(); return; }
+  else if (t.dataset.owner) { d.extraOwner[t.dataset.owner] = t.value; renderReq(); fileChanged(); return; }
   else return;
   renderHighlight();
+  fileChanged();
 }
 
 /* monta o diagrama de análise sugerido */

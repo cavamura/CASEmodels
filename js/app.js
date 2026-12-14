@@ -15,15 +15,19 @@ const REL = {
   composition: { label: 'Composição', a: 'Todo', b: 'Parte', p1: 'COMPOSIÇÃO — clique na classe TODO (lado do losango):', p2: 'COMPOSIÇÃO — clique na classe PARTE:' },
   inheritance: { label: 'Herança (generalização)', a: 'Subclasse (filha)', b: 'Superclasse (mãe)', p1: 'HERANÇA — clique na SUBCLASSE (filha):', p2: 'HERANÇA — clique na SUPERCLASSE (mãe):' },
   dependency: { label: 'Dependência', a: 'Dependente', b: 'Fornecedor', p1: 'DEPENDÊNCIA — clique na classe dependente:', p2: 'DEPENDÊNCIA — clique na classe da qual ela depende:' },
-  realization: { label: 'Realização (implementa)', a: 'Classe', b: 'Interface', p1: 'REALIZAÇÃO — clique na classe que implementa:', p2: 'REALIZAÇÃO — clique na interface:' }
+  realization: { label: 'Realização (implementa)', a: 'Classe', b: 'Interface', p1: 'REALIZAÇÃO — clique na classe que implementa:', p2: 'REALIZAÇÃO — clique na interface:' },
+  flow: { label: 'Fluxo de dados', a: 'Origem', b: 'Destino', p1: 'FLUXO — clique na origem (processo, terminador ou depósito):', p2: 'FLUXO — clique no destino:' }
 };
+const UML_REL = Object.keys(REL).filter(t => t !== 'flow');
 const MULTS = ['1', '0..1', '*', '0..*', '1..*', '2..*'];
 const STEREO_A = ['', 'entity', 'boundary', 'control'];
 const STEREO_D = ['entity', 'controller', 'service', 'repository', 'dao', 'dto', 'boundary', 'exception', 'infra', 'utility'];
 const TOOL_PROMPT = {
   select: 'SELECIONAR — clique num elemento; arraste para mover; arraste o fundo para deslocar a vista.',
-  class: 'CLASSE — clique no local da nova classe:'
+  class: 'CLASSE — clique no local da nova classe:',
+  process: DFD_TYPES.process.prompt, terminator: DFD_TYPES.terminator.prompt, store: DFD_TYPES.store.prompt
 };
+const PHASE_SLUG = { analysis: 'analise', design: 'projeto', dfd: 'dfd' };
 
 const THEMES = {
   dark: {
@@ -37,20 +41,25 @@ const THEMES = {
 };
 
 function newDoc() {
-  return { app: 'CASE-UML', version: 1, name: 'Novo modelo', analysis: { classes: [], relations: [] }, design: null, requirements: '' };
+  return { app: 'CASE-UML', version: 1, name: 'Novo modelo', analysis: { classes: [], relations: [] }, design: null, dfd: newDfd(), requirements: '' };
 }
 const st = {
   doc: newDoc(),
   phase: 'analysis',
-  views: { analysis: { tx: 80, ty: 60, s: 1 }, design: { tx: 80, ty: 60, s: 1 } },
+  views: { analysis: { tx: 80, ty: 60, s: 1 }, design: { tx: 80, ty: 60, s: 1 }, dfd: { tx: 80, ty: 60, s: 1 } },
   tool: 'select', sel: null, pending: null, drag: null, pan: null,
   mouse: { x: 0, y: 0 }, grid: true, snap: true, space: false,
   undo: [], redo: [], editSnap: null, lastCmd: ''
 };
 const M = () => st.doc[st.phase] || { classes: [], relations: [] };
 const V = () => st.views[st.phase];
-const findClass = id => M().classes.find(c => c.id === id);
-const findRel = id => M().relations.find(r => r.id === id);
+const isDfd = () => st.phase === 'dfd';
+/* elementos e ligações do diagrama atual: classes/relacionamentos ou, no DFD, nós/fluxos */
+const items = () => (isDfd() ? st.doc.dfd.nodes : M().classes);
+const links = () => (isDfd() ? st.doc.dfd.flows : M().relations);
+const itemGeom = c => (isDfd() ? dfdGeom(c) : geom(c));
+const findClass = id => items().find(c => c.id === id);
+const findRel = id => links().find(r => r.id === id);
 
 /* ================= Medição e geometria ================= */
 const mctx = document.createElement('canvas').getContext('2d');
@@ -254,7 +263,8 @@ function render() {
     out += `<rect width="100%" height="100%" fill="url(#gL)"/>`;
     out += `<line x1="${v.tx}" y1="0" x2="${v.tx}" y2="100%" stroke="#3fa34d" stroke-opacity=".55"/><line x1="0" y1="${v.ty}" x2="100%" y2="${v.ty}" stroke="#b84a4a" stroke-opacity=".45"/>`;
   }
-  const body = diagramBody(M(), st.phase, th, { sel: st.sel, pendingFrom: st.pending && st.pending.from });
+  const opts = { sel: st.sel, pendingFrom: st.pending && st.pending.from };
+  const body = isDfd() ? dfdBody(st.doc.dfd, th, opts) : diagramBody(M(), st.phase, th, opts);
   out += `<g transform="translate(${v.tx},${v.ty}) scale(${s})">${body.svg}`;
   if (st.pending) {
     const c = findClass(st.pending.from);
@@ -264,10 +274,12 @@ function render() {
     }
   }
   out += '</g>';
-  if (M().classes.length === 0) {
-    out += `<text x="50%" y="45%" text-anchor="middle" fill="#59626e" font-size="15">${st.phase === 'analysis'
-      ? 'Diagrama de análise vazio — use “Classe” para desenhar ou “Requisitos” para sugerir classes a partir de um texto.'
-      : 'Diagrama de projeto vazio.'}</text>`;
+  if (items().length === 0) {
+    out += `<text x="50%" y="45%" text-anchor="middle" fill="#59626e" font-size="15">${U.esc({
+      analysis: 'Diagrama de análise vazio — use “Classe” para desenhar ou “Requisitos” para sugerir classes a partir de um texto.',
+      design: 'Diagrama de projeto vazio.',
+      dfd: 'DFD vazio — use Processo, Terminador, Depósito e Fluxo para desenhar, ou “Requisitos” para sugerir a partir do texto.'
+    }[st.phase])}</text>`;
   }
   svg.innerHTML = out;
   updateStatus();
@@ -275,11 +287,11 @@ function render() {
 
 /* ================= Exportação (SVG / PNG) ================= */
 function exportSVGString() {
-  const th = THEMES.light, model = M();
-  if (!model.classes.length) return null;
-  const body = diagramBody(model, st.phase, th, {});
+  const th = THEMES.light, list = items();
+  if (!list.length) return null;
+  const body = isDfd() ? dfdBody(st.doc.dfd, th, {}) : diagramBody(M(), st.phase, th, {});
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  model.classes.forEach(c => {
+  list.forEach(c => {
     const g = body.geoms[c.id];
     x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x + g.w); y1 = Math.max(y1, c.y + g.h);
   });
@@ -290,7 +302,7 @@ function exportSVGString() {
 function exportSVG() {
   const s = exportSVGString();
   if (!s) return log('Nada para exportar.', 'err');
-  U.download(`${U.slug(st.doc.name)}-${st.phase === 'analysis' ? 'analise' : 'projeto'}.svg`, s, 'image/svg+xml');
+  U.download(`${U.slug(st.doc.name)}-${PHASE_SLUG[st.phase]}.svg`, s, 'image/svg+xml');
   log('SVG exportado.', 'ok');
 }
 function exportPNG() {
@@ -304,7 +316,7 @@ function exportPNG() {
     const ctx = cv.getContext('2d');
     ctx.scale(scale, scale); ctx.drawImage(img, 0, 0);
     URL.revokeObjectURL(url);
-    cv.toBlob(b => { U.download(`${U.slug(st.doc.name)}-${st.phase === 'analysis' ? 'analise' : 'projeto'}.png`, b); log('PNG exportado.', 'ok'); });
+    cv.toBlob(b => { U.download(`${U.slug(st.doc.name)}-${PHASE_SLUG[st.phase]}.png`, b); log('PNG exportado.', 'ok'); });
   };
   img.onerror = () => log('Falha ao gerar PNG.', 'err');
   img.src = url;
@@ -335,8 +347,12 @@ function afterChange(panelToo = true) {
   updateToolbar();
   updateConsistencyBadge();
 }
-function persist() { try { localStorage.setItem(STORAGE_KEY, snapshot()); } catch (e) { /* cheio ou bloqueado */ } }
+function persist() {
+  try { localStorage.setItem(STORAGE_KEY, snapshot()); } catch (e) { /* cheio ou bloqueado */ }
+  if (typeof fileChanged === 'function') fileChanged();
+}
 function validateState() {
+  ensureDfd(st.doc);
   if (st.phase === 'design' && !st.doc.design) st.phase = 'analysis';
   if (st.sel && !(st.sel.t === 'class' ? findClass(st.sel.id) : findRel(st.sel.id))) st.sel = null;
   if (st.pending && !findClass(st.pending.from)) st.pending = null;
@@ -361,11 +377,11 @@ function toWorld(e) {
 }
 const snapv = n => (st.snap ? Math.round(n / 10) * 10 : Math.round(n));
 function zoomExtent() {
-  const m = M(), v = V();
+  const list = items(), v = V();
   const r = svg.getBoundingClientRect();
-  if (!m.classes.length) { v.tx = 80; v.ty = 60; v.s = 1; render(); return; }
+  if (!list.length) { v.tx = 80; v.ty = 60; v.s = 1; render(); return; }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  m.classes.forEach(c => { const g = geom(c); x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x + g.w); y1 = Math.max(y1, c.y + g.h); });
+  list.forEach(c => { const g = itemGeom(c); x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x + g.w); y1 = Math.max(y1, c.y + g.h); });
   const pad = 50;
   const s = Math.min(1.5, Math.max(0.15, Math.min((r.width - pad * 2) / (x1 - x0 || 1), (r.height - pad * 2) / (y1 - y0 || 1))));
   v.s = s;
@@ -384,6 +400,7 @@ function zoomAt(factor, cx, cy) {
 
 /* ================= Layout automático ================= */
 function autoLayout(model, phase = st.phase) {
+  if (phase === 'dfd') return dfdLayout(model);
   const cs = model.classes;
   if (!cs.length) return;
   const all = cs.map(c => { const g = geom(c, phase); return { c, w: g.w, h: g.h, x: 0, y: 0 }; });
@@ -488,6 +505,7 @@ function createClassAt(w, name) {
   return c;
 }
 function createRelation(type, from, to) {
+  if (type === 'flow') return dfdCreateFlow(from, to);
   if (type === 'inheritance' && from === to) return log('Uma classe não pode herdar de si mesma.', 'err');
   if (type === 'realization' && st.phase !== 'design') return log('Realização só está disponível no diagrama de projeto.', 'err');
   const r = {
@@ -499,6 +517,7 @@ function createRelation(type, from, to) {
   return r;
 }
 function deleteSelected() {
+  if (isDfd()) return dfdDeleteSelected();
   if (!st.sel) return log('Nada selecionado.', 'err');
   if (st.sel.t === 'class') return deleteClassWithDeps(st.sel.id);
   const m = M();
@@ -515,12 +534,14 @@ function deleteSelected() {
 }
 function findClassByName(name) {
   const k = U.strip(name).toLowerCase();
-  return M().classes.find(c => U.strip(c.name).toLowerCase() === k);
+  return items().find(c => U.strip(c.name).toLowerCase() === k);
 }
 
 /* ================= Ferramentas ================= */
+const DFD_TOOLS = ['process', 'terminator', 'store', 'flow'];
 function setTool(t) {
   if (t === 'realization' && st.phase !== 'design') t = 'select';
+  if (t !== 'select' && isDfd() !== DFD_TOOLS.includes(t)) t = 'select';
   st.tool = t; st.pending = null;
   $$('#toolbar [data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
   svg.classList.toggle('crosshair', t !== 'select');
@@ -534,13 +555,15 @@ function setPhase(p) {
     return;
   }
   st.phase = p; st.sel = null; st.pending = null;
-  document.body.classList.toggle('phase-design', p === 'design');
-  document.body.classList.toggle('phase-analysis', p === 'analysis');
+  ['analysis', 'design', 'dfd'].forEach(x => document.body.classList.toggle('phase-' + x, p === x));
   $$('#phaseTabs [data-phase]').forEach(b => b.classList.toggle('active', b.dataset.phase === p));
-  if (st.tool === 'realization' && p !== 'design') st.tool = 'select';
   setTool(st.tool);
   renderPanel(); updateToolbar();
-  log(p === 'analysis' ? 'Fase: ANÁLISE (sem tipos, visibilidade ou retorno).' : 'Fase: PROJETO (tipos, visibilidade, tecnologia).');
+  log({
+    analysis: 'Fase: ANÁLISE (sem tipos, visibilidade ou retorno).',
+    design: 'Fase: PROJETO (tipos, visibilidade, tecnologia).',
+    dfd: 'DFD — análise estruturada: processos, terminadores, depósitos de dados e fluxos.'
+  }[p]);
 }
 
 function generateDesign() {
@@ -630,39 +653,7 @@ function showCode() {
   show(0);
 }
 
-/* ================= Arquivos ================= */
-function saveFile() {
-  U.download(`${U.slug(st.doc.name)}.uml.json`, JSON.stringify(st.doc, null, 2), 'application/json');
-  log('Modelo salvo (arquivo .uml.json).', 'ok');
-}
-function openFile() { $('#fileInput').value = ''; $('#fileInput').click(); }
-$('#fileInput').addEventListener('change', e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const rd = new FileReader();
-  rd.onload = () => {
-    try {
-      const d = JSON.parse(rd.result);
-      if (!d.analysis || !Array.isArray(d.analysis.classes)) throw new Error('formato inválido');
-      d.analysis.relations = d.analysis.relations || [];
-      if (d.design) { d.design.relations = d.design.relations || []; d.design.settings = Object.assign({}, DESIGN_DEFAULTS, d.design.settings || {}); }
-      ensureIds(d);
-      pushUndo(snapshot());
-      st.doc = d; st.sel = null; st.pending = null; st.phase = 'analysis';
-      afterChange(); setPhase('analysis'); zoomExtent();
-      log(`Modelo "${d.name || f.name}" aberto.`, 'ok');
-    } catch (err) { log('Não foi possível abrir: ' + err.message, 'err'); }
-  };
-  rd.readAsText(f);
-});
-function newModel() {
-  const has = st.doc.analysis.classes.length || (st.doc.design && st.doc.design.classes.length);
-  const go = () => { pushUndo(snapshot()); st.doc = newDoc(); st.sel = null; st.pending = null; afterChange(); setPhase('analysis'); zoomExtent(); log('Novo modelo.', 'ok'); };
-  if (!has) return go();
-  choose('Novo modelo', 'O modelo atual será descartado (é possível desfazer com Ctrl+Z). Deseja salvar antes?', [
-    { label: 'Salvar e criar novo', value: 'save', cls: 'primary' }, { label: 'Descartar e criar novo', value: 'new' }, { label: 'Cancelar', value: null }
-  ]).then(v => { if (v === 'save') { saveFile(); go(); } else if (v === 'new') go(); });
-}
+/* Arquivos (novo, abrir, salvar): ver js/file.js */
 
 /* ================= Modais ================= */
 function modal({ title, body, buttons = [], wide = false, cls = '' }) {
@@ -703,6 +694,7 @@ function showHelp() {
 <li><b>Análise de requisitos</b> (opcional): botão <b>Requisitos</b>. Cole o texto; a ferramenta aponta substantivos (classes e atributos) e verbos (métodos) com a probabilidade de cada um. Marque <b>Sim/Não</b> em cada candidato e clique em <b>Gerar diagrama da análise</b>.</li>
 <li><b>Diagrama de análise</b>: classes com nome, atributos e métodos, <i>sem tipos, visibilidade ou retorno</i>. Relacionamentos: associação, agregação, composição, herança e dependência.</li>
 <li><b>Consistência</b>: análise e projeto ficam ligados. Excluir ou renomear uma classe, atributo, método ou relacionamento num diagrama reflete no outro; o que é incluído na análise aparece no projeto; o que nasce no projeto (tecnologia) fica só nele. O indicador na barra de status lista divergências e oferece correções.</li>
+<li><b>DFD</b> (análise estruturada, aba <b>DFD</b>): processos (○), terminadores (▭), depósitos de dados (═) e fluxos (→). O botão <b>Requisitos</b> do DFD aponta, no mesmo texto, os verbos de ação (processos), quem age ou recebe dados (terminadores) e os dados mantidos (depósitos); marque Sim/Não e gere o diagrama. O painel verifica as regras: todo fluxo passa por um processo, todo processo tem entrada e saída.</li>
 <li><b>Gerar Projeto</b>: cria uma nova versão (o diagrama de projeto) a partir da análise, com tipos sugeridos. Defina a tecnologia no painel lateral (Java, framework, persistência, interface), gere as <b>classes de tecnologia</b> e o <b>código Java</b>.</li>
 </ol>
 <h4>Mouse</h4>
@@ -713,7 +705,7 @@ function showHelp() {
 </ul>
 <h4>Teclado</h4>
 <ul>
-<li><b>Del</b> apaga · <b>Esc</b> cancela · <b>Ctrl+Z / Ctrl+Y</b> desfaz/refaz · <b>Ctrl+S</b> salva · <b>Ctrl+O</b> abre</li>
+<li><b>Del</b> apaga · <b>Esc</b> cancela · <b>Ctrl+Z / Ctrl+Y</b> desfaz/refaz · <b>Ctrl+S</b> salva · <b>Ctrl+Shift+S</b> salva como · <b>Ctrl+O</b> abre (ou arraste um arquivo <code>.caseuml</code> para a janela)</li>
 <li>Digitar com o foco no desenho escreve na <b>linha de comando</b> (como no CAD). <b>Enter</b> vazio repete o último comando.</li>
 </ul>
 <h4>Comandos</h4>
@@ -724,9 +716,11 @@ function showHelp() {
 <tr><td>M Classe metodo</td><td>adiciona um método</td></tr>
 <tr><td>S · DEL · U · REDO · Z · ORG</td><td>selecionar · apagar · desfazer · refazer · zoom extensão · organizar</td></tr>
 <tr><td>REQ · PROJ · TEC · COD · CHK</td><td>requisitos · gerar projeto · classes de tecnologia · código Java · verificar consistência</td></tr>
-<tr><td>NOVO · ABRIR · SALVAR · PNG · SVG</td><td>arquivos e exportação</td></tr>
+<tr><td>DFD · AN</td><td>vai para o DFD · para a análise orientada a objetos</td></tr>
+<tr><td>No DFD: P · T · DEP [nome] · F · REQ · CHK</td><td>processo · terminador · depósito · fluxo · requisitos (DFD) · verificar regras do DFD</td></tr>
+<tr><td>NOVO · ABRIR · SALVAR · SALVARCOMO (SC) · PNG · SVG</td><td>arquivos e exportação</td></tr>
 </table>
-<p class="muted">O modelo é guardado automaticamente no navegador. Use <b>Salvar</b> para gerar um arquivo <code>.uml.json</code>.</p>`,
+<p class="muted">O modelo é guardado automaticamente no navegador. Use <b>Salvar</b> para gravar o modelo completo (requisitos, DFD, análise e projeto) num arquivo <code>.caseuml</code>; <b>Abrir</b> lê <code>.caseuml</code> e também o formato antigo <code>.uml.json</code>.</p>`,
     buttons: [{ label: 'Fechar', cls: 'primary' }]
   });
 }
@@ -738,6 +732,7 @@ function classOptions(cur, allowEmpty) {
     M().classes.slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${c.id}"${c.id === cur ? ' selected' : ''}>${U.esc(c.name)}</option>`).join('');
 }
 function renderPanel() {
+  if (isDfd()) { panel.innerHTML = dfdPanel(); return; }
   const E = U.esc, m = M();
   let h = '';
   if (st.sel && st.sel.t === 'class') {
@@ -798,7 +793,7 @@ function renderPanel() {
   }
   function panelRel(r) {
     const R = REL[r.type] || REL.association;
-    const types = Object.keys(REL).filter(t => t !== 'realization' || st.phase === 'design');
+    const types = UML_REL.filter(t => t !== 'realization' || st.phase === 'design');
     const full = ['association', 'aggregation', 'composition'].includes(r.type);
     const dl = `<datalist id="dlMult">${MULTS.map(x => `<option value="${x}">`).join('')}</datalist>`;
     return `${dl}<h3>Relacionamento</h3>
@@ -871,6 +866,7 @@ function onPanelInput(e) {
     st.doc.design.settings[t.dataset.s] = val; persist();
     return;
   }
+  if (t.dataset.ds) { st.doc.dfd.settings[t.dataset.ds] = val; persist(); render(); return; }
   const f = t.dataset.f;
   if (!f || !st.sel) return;
   const obj = st.sel.t === 'class' ? findClass(st.sel.id) : findRel(st.sel.id);
@@ -885,6 +881,11 @@ function onPanelInput(e) {
   } else if (f === 'kind') {
     obj.kind = val; obj.abstract = val === 'abstract';
   } else obj[f] = val;
+  if (isDfd() && f === 'type') {
+    if (val === 'process' && !obj.num) obj.num = String(dfdNextNum(st.doc.dfd));
+    if (val === 'store' && !obj.code) obj.code = dfdNextCode(st.doc.dfd);
+  }
+  if (isDfd() && e.type === 'change' && f !== 'name' && f !== 'desc') renderPanel();
   persist(); render();
   if (e.type === 'change' && ['type', 'kind', 'from', 'to'].includes(f)) renderPanel();
 }
@@ -916,6 +917,10 @@ panel.addEventListener('click', e => {
       if (obj.nav === 'from-to') obj.nav = 'to-from'; else if (obj.nav === 'to-from') obj.nav = 'from-to';
     }); break;
     case 'req': openRequirements(); break;
+    case 'dfdReq': openDfdRequirements(); break;
+    case 'flowSwap': mutate(() => { [obj.from, obj.to] = [obj.to, obj.from]; }); break;
+    case 'renumber': mutate(() => dfdRenumber(st.doc.dfd)); log('Processos e depósitos renumerados (de cima para baixo).', 'ok'); break;
+    case 'goto': st.sel = { t: b.dataset.gt, id: b.dataset.id }; render(); renderPanel(); break;
     case 'genDesign': generateDesign(); break;
     case 'genTech': generateTech(); break;
     case 'code': showCode(); break;
@@ -957,6 +962,13 @@ svg.addEventListener('mousedown', e => {
       st.pan = { x: e.clientX, y: e.clientY, tx: V().tx, ty: V().ty };
       svg.classList.add('panning');
     }
+    return;
+  }
+  if (DFD_TYPES[t]) {
+    if (cEl) { st.sel = { t: 'class', id: cEl.dataset.cid }; setTool('select'); renderPanel(); return; }
+    dfdCreateNode(t, w);
+    setTool('select');
+    const n = $('#fName'); if (n) { n.focus(); n.select(); }
     return;
   }
   if (t === 'class') {
@@ -1032,7 +1044,7 @@ document.addEventListener('keydown', e => {
   if (modalOpen) return;
   const typing = isTyping(e.target);
   const ctrl = e.ctrlKey || e.metaKey;
-  if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveFile(); return; }
+  if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveFile(e.shiftKey); return; }
   if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); openFile(); return; }
   if (e.key === 'Escape') {
     if (typing && e.target !== cmdInput) { e.target.blur(); return; }
@@ -1068,7 +1080,15 @@ function execCommand(str) {
   const cmd = U.strip(parts[0]).toUpperCase();
   const args = parts.slice(1);
   const relCmd = { A: 'association', ASSOC: 'association', ASSOCIACAO: 'association', AG: 'aggregation', AGREG: 'aggregation', AGREGACAO: 'aggregation', CO: 'composition', COMP: 'composition', COMPOSICAO: 'composition', H: 'inheritance', HER: 'inheritance', HERANCA: 'inheritance', D: 'dependency', DEP: 'dependency', DEPENDENCIA: 'dependency', R: 'realization', REAL: 'realization', REALIZACAO: 'realization' };
-  const center = () => { const v = V(), r = svg.getBoundingClientRect(); const k = M().classes.length % 6; return { x: (r.width / 2 - v.tx) / v.s + k * 30, y: (r.height / 2 - v.ty) / v.s + k * 30 }; };
+  const center = () => { const v = V(), r = svg.getBoundingClientRect(); const k = items().length % 6; return { x: (r.width / 2 - v.tx) / v.s + k * 30, y: (r.height / 2 - v.ty) / v.s + k * 30 }; };
+  if (isDfd()) {
+    const dt = { P: 'process', PROC: 'process', PROCESSO: 'process', T: 'terminator', TERM: 'terminator', TERMINADOR: 'terminator', DEP: 'store', DEPOSITO: 'store', DS: 'store' }[cmd];
+    if (dt) { if (args.length) dfdCreateNode(dt, center(), args.join(' ')); else setTool(dt); return; }
+    if (cmd === 'F' || cmd === 'FLUXO') return setTool('flow');
+    if (cmd === 'CHK' || cmd === 'VERIFICAR') return showDfdCheck();
+    if (cmd === 'REQ' || cmd === 'REQUISITOS') return openDfdRequirements();
+    if (relCmd[cmd] || ['C', 'CLASSE', 'AT', 'ATR', 'ATRIBUTO', 'M', 'MET', 'METODO'].includes(cmd)) return log('No DFD use P (processo), T (terminador), DEP (depósito) e F (fluxo).', 'err');
+  }
   if (cmd === 'C' || cmd === 'CLASSE') {
     if (args.length) { const nm = args.join(''); if (findClassByName(nm)) return log(`Já existe a classe "${nm}".`, 'err'); createClassAt(center(), nm); }
     else setTool('class');
@@ -1101,9 +1121,10 @@ function execCommand(str) {
     DEL: deleteSelected, APAGAR: deleteSelected, E: deleteSelected,
     U: undo, DESFAZER: undo, REDO: redo, REFAZER: redo,
     Z: zoomExtent, ZOOM: zoomExtent, ORG: () => { mutate(() => autoLayout(M())); zoomExtent(); }, ORGANIZAR: () => { mutate(() => autoLayout(M())); zoomExtent(); },
-    NOVO: newModel, ABRIR: openFile, SALVAR: saveFile, PNG: exportPNG, SVG: exportSVG,
+    NOVO: newModel, ABRIR: openFile, SALVAR: () => saveFile(), SALVARCOMO: saveFileAs, SC: saveFileAs, PNG: exportPNG, SVG: exportSVG,
     REQ: openRequirements, REQUISITOS: openRequirements, PROJ: generateDesign, PROJETO: generateDesign,
-    AN: () => setPhase('analysis'), ANALISE: () => setPhase('analysis'),
+    AN: () => setPhase('analysis'), ANALISE: () => setPhase('analysis'), DFD: () => setPhase('dfd'),
+    RD: openDfdRequirements, REQDFD: openDfdRequirements,
     TEC: () => (st.doc.design ? (setPhase('design'), generateTech()) : log('Gere o projeto primeiro.', 'err')),
     COD: showCode, CODIGO: showCode, CHK: showConsistency, VERIFICAR: showConsistency, '?': showHelp, AJUDA: showHelp, HELP: showHelp
   };
@@ -1120,8 +1141,11 @@ function updateToolbar() {
 function updateStatus() {
   const v = V(), m = M();
   $('#stZoom').textContent = Math.round(v.s * 100) + '%';
-  $('#stInfo').textContent = `${st.phase === 'analysis' ? 'ANÁLISE' : 'PROJETO'} · ${m.classes.length} classes · ${m.relations.length} relações`;
-  $('#stDoc').textContent = st.doc.name;
+  if (isDfd()) {
+    const cnt = t => st.doc.dfd.nodes.filter(n => n.type === t).length;
+    $('#stInfo').textContent = `DFD · ${cnt('process')} processos · ${cnt('terminator')} terminadores · ${cnt('store')} depósitos · ${st.doc.dfd.flows.length} fluxos`;
+  } else $('#stInfo').textContent = `${st.phase === 'analysis' ? 'ANÁLISE' : 'PROJETO'} · ${m.classes.length} classes · ${m.relations.length} relações`;
+  $('#stDoc').textContent = typeof docLabel === 'function' ? docLabel() : st.doc.name;
   $('#stGrid').classList.toggle('on', st.grid);
   $('#stSnap').classList.toggle('on', st.snap);
 }
@@ -1137,8 +1161,8 @@ $('#toolbar').addEventListener('click', e => {
   if (b.dataset.tech !== undefined) return addTechPreset(+b.dataset.tech);
   const A = {
     undo, redo, del: deleteSelected, zoom: zoomExtent, layout: () => { mutate(() => autoLayout(M())); zoomExtent(); },
-    novo: newModel, abrir: openFile, salvar: saveFile, png: exportPNG, svg: exportSVG,
-    req: openRequirements, proj: generateDesign, tec: generateTech, code: showCode, help: showHelp
+    novo: newModel, abrir: openFile, salvar: () => saveFile(), salvarComo: saveFileAs, png: exportPNG, svg: exportSVG,
+    req: openRequirements, reqdfd: openDfdRequirements, dfdchk: showDfdCheck, proj: generateDesign, tec: generateTech, code: showCode, help: showHelp
   };
   if (A[b.dataset.a]) A[b.dataset.a]();
 });
@@ -1159,11 +1183,12 @@ $('#techMenu').innerHTML = TECH_PRESETS.map((p, i) => p.hdr ? `<div class="hdr">
         if (d.design) d.design.settings = Object.assign({}, DESIGN_DEFAULTS, d.design.settings || {});
         ensureIds(d);
       }
+      ensureDfd(st.doc);
     }
   } catch (e) { /* ignora */ }
   setPhase('analysis');
   updateToolbar();
   updateConsistencyBadge();
   if (M().classes.length) zoomExtent(); else render();
-  log('CASE UML pronto. Digite AJUDA ou clique em “Ajuda”. O modelo é salvo automaticamente neste navegador.');
+  log('CASE UML pronto. Digite AJUDA ou clique em “Ajuda”. O modelo é guardado automaticamente neste navegador; use Ctrl+S para gravá-lo num arquivo .caseuml.');
 })();

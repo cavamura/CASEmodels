@@ -33,6 +33,9 @@ code { background: #1a1d22; padding: 1px 4px; border-radius: 3px; }
 #phaseTabs .tab.empty:not(.active) { opacity: .65; font-style: italic; }
 body.phase-analysis .design-only { display: none !important; }
 body.phase-design .analysis-only { display: none !important; }
+body.phase-dfd .analysis-only, body.phase-dfd .design-only, body.phase-dfd .uml-only { display: none !important; }
+body:not(.phase-dfd) .dfd-only { display: none !important; }
+#btnDfdTab { margin-left: 6px; }
 .dropdown { position: relative; }
 .dropdown .menu {
   display: none; position: absolute; top: calc(100% + 3px); left: 0; z-index: 60; min-width: 240px; max-height: 75vh; overflow: auto;
@@ -172,3 +175,30 @@ p.okc { color: #7ee787; }
   #panel { width: 270px; }
   .req { flex-direction: column; }
 }
+
+/* DFD */
+.badge.f { background: #3a2f52; color: #c9b3f5; }
+button.link { background: none; border: none; padding: 0; color: #8ab4f8; cursor: pointer; text-align: left; font: inherit; }
+button.link:hover { text-decoration: underline; }
+ul.issues { margin: 4px 0; padding-left: 18px; font-size: 12.5px; }
+ul.issues li { margin-bottom: 4px; }
+ul.issues button.link { white-space: normal; overflow-wrap: anywhere; }
+ul.issues li.err::marker { color: #f85149; }
+ul.issues li.warn::marker { color: #d29922; }
+ul.issues li.warn button.link { color: #e3b341; }
+ul.issues li.err button.link { color: #ff7b72; }
+p.okc { color: #7ee787; font-size: 12.5px; }
+.t-proc { background: #7a4f12; color: #fff; border-radius: 3px; padding: 1px 2px; cursor: pointer; }
+.t-term { background: #5b3f8f; color: #fff; border-radius: 3px; padding: 1px 2px; cursor: pointer; }
+.t-store { background: #1d5a36; color: #fff; border-radius: 3px; padding: 1px 2px; cursor: pointer; }
+.cand-head input.cn { width: auto; flex: 1; min-width: 140px; max-width: 280px; padding: 2px 6px; font-weight: 600; }
+.cand.rej .cand-head input.cn { font-weight: normal; }
+.dreq-cols { display: flex; flex-direction: column; gap: 2px; }
+.flowrow { display: flex; align-items: center; gap: 6px; padding: 2px 0; flex-wrap: wrap; font-size: 12.5px; }
+.flowrow input[type=text] { width: 150px; padding: 1px 5px; font-size: 12px; }
+.flowrow input[type=checkbox] { width: auto; margin: 0; }
+.flowrow .arrow { color: #9aa6b2; }
+.flowrow button { padding: 1px 7px; font-size: 12px; }
+.flowrow.off { opacity: .55; }
+.kind { font-size: 10.5px; padding: 0 5px; border-radius: 8px; border: 1px solid #555; color: #c9d1d9; }
+.kind.process { border-color: #d29922; } .kind.terminator { border-color: #a98bd8; } .kind.store { border-color: #6cc28a; }

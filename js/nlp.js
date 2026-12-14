@@ -215,7 +215,7 @@ const NLP = (() => {
       let np;
       if (r.tail && r.words.length === 1 && (NOMINAL[head] || CONTAINER.has(head) || TYPES.has(head))) {
         np = mkNP(r.tail, null, (CONTAINER.has(head) || TYPES.has(head)) ? '*' : null);
-        if (NOMINAL[head]) { np.nominal = NOMINAL[head]; verbSpans.push({ s: r.words[0].s, e: r.words[0].e, inf: NOMINAL[head] }); }
+        if (NOMINAL[head]) { np.nominal = NOMINAL[head]; np.nomS = r.words[0].s; np.nomE = r.words[0].e; verbSpans.push({ s: r.words[0].s, e: r.words[0].e, inf: NOMINAL[head] }); }
         if (TYPES.has(head)) np.typesOf = true;
       } else {
         const all = r.tail ? [...r.words, r.deTok, ...r.tail] : r.words;
@@ -324,9 +324,9 @@ const NLP = (() => {
       }
       while (g.np.nominalHead && g.owner) {
         verbSpans.push({ s: g.np.s, e: g.np.e, inf: g.np.nominalHead });
-        g = Object.assign({}, g.owner, { nominalVerb: g.np.nominalHead });
+        g = Object.assign({}, g.owner, { nominalVerb: g.np.nominalHead, nomS: g.np.s, nomE: g.np.e });
       }
-      if (g.np.nominal) g.nominalVerb = g.np.nominal;
+      if (g.np.nominal) Object.assign(g, { nominalVerb: g.np.nominal, nomS: g.np.nomS, nomE: g.np.nomE });
       out.push(g);
     }
     return out;
@@ -353,13 +353,14 @@ const NLP = (() => {
   /* ---------- Análise completa ---------- */
   function analyze(text) {
     const nouns = new Map(), methods = new Map(), rels = new Map();
+    const events = [];   // ações do texto (sujeito, verbo, objetos, destinatário): base do DFD
     const verbSpans = [], nounSpans = [];
 
     const rec = np => {
       let r = nouns.get(np.key);
       if (!r) {
         r = {
-          key: np.key, name: Uu.pascal(np.sing.join(' ')), attrName: Uu.camel(np.sing.join(' '), true), head: np.head,
+          key: np.key, label: np.sing.join(' '), name: Uu.pascal(np.sing.join(' ')), attrName: Uu.camel(np.sing.join(' '), true), head: np.head,
           count: 0, subj: 0, objAct: 0, objSys: 0, hasSubj: 0, ownsCount: 0, owned: {}, ofCount: 0, isa: 0,
           hasItemSing: 0, hasItemPlur: 0, compound: np.sing.filter(w => w !== 'de').length > 1, cap: 0,
           attrLex: ATTR_LEX.has(np.head), generic: GENERIC.has(np.head) || !!NOMINAL[np.head], system: SYSTEM.has(np.head),
@@ -370,6 +371,11 @@ const NLP = (() => {
       return r;
     };
     const isSys = g => !g || SYSTEM.has(g.np.head);
+    const objInfo = o => {
+      let last = o;
+      while (last.owner) last = last.owner;
+      return { key: o.np.key, owner: o.owner && !isSys(o.owner) ? o.owner.np.key : null, text: o.np.sing.join(' ') + (last !== o ? text.slice(o.np.e, last.np.e) : '') };
+    };
     const pascalOf = np => Uu.pascal(np.sing.join(' '), true);
 
     function addMethod(cls, name, verb, fromSubj, lex) {
@@ -398,7 +404,10 @@ const NLP = (() => {
       if (g.np.cap) r.cap++;
       nounSpans.push({ s: g.np.s, e: g.np.e, key: g.np.key });
       if (g.owner) { reg(g.owner); OF(g, g.owner); }
-      if (g.nominalVerb && !isSys(g)) addMethod(g.np.key, g.nominalVerb, g.nominalVerb, false, true);
+      if (g.nominalVerb && !isSys(g)) {
+        addMethod(g.np.key, g.nominalVerb, g.nominalVerb, false, true);
+        events.push({ verb: g.nominalVerb, lex: true, subj: null, objs: [objInfo(g)], dest: null, s: g.nomS, e: g.nomE, nominal: true });
+      }
     }
     function OF(x, y) {
       if (isSys(x) || isSys(y) || x.np.key === y.np.key) return;
@@ -426,8 +435,12 @@ const NLP = (() => {
       rec(x.np).partOf = (rec(x.np).partOf || 0) + 1; rec(y.np).ownsCount++;
       addRel('aggregation', y.np.key, x.np.key, '', '1', x.np.quant, 50);
     }
-    function ACT(subj, v, objs) {
+    function ACT(subj, v, objs, dest) {
       const S = subj && !isSys(subj) ? subj : null;
+      events.push({
+        verb: v.inf, lex: v.lex, subj: S ? S.np.key : null, objs: objs.filter(o => !isSys(o)).map(objInfo),
+        dest: dest && !isSys(dest) && dest !== S ? dest.np.key : null, s: v.s, e: v.e
+      });
       if (S) {
         const sr = rec(S.np); sr.subj++;
         if (!objs.length) { addMethod(S.np.key, v.inf, v.inf, true, v.lex); return; }
@@ -508,7 +521,9 @@ const NLP = (() => {
             while (E[j] && E[j].t === 'X') j++;
             let objs = [];
             if (E[j] && E[j].t === 'NPG') { const L = collectList(E, j); objs = L.items; j = L.next; }
-            verbs.forEach(v => ACT(subj, v, objs));
+            // destinatário: "envia o boleto ao cliente", "entrega o pedido para o cliente"
+            const dest = E[j] && E[j].t === 'P' && (E[j].v === 'a' || E[j].v === 'para') && E[j + 1] && E[j + 1].t === 'NPG' ? E[j + 1] : null;
+            verbs.forEach(v => ACT(subj, v, objs, dest));
             i = j - 1;
             break;
           }
@@ -551,7 +566,7 @@ const NLP = (() => {
     });
     const relList = [...rels.values()].map(r => Object.assign(r, { prob: Math.round(Uu.clamp(r.w + 10 * (r.count - 1), 5, 95)) }));
 
-    return { nouns: nounList, methods: methodList, rels: relList, spans: { nouns: nounSpans, verbs: verbSpans }, text };
+    return { nouns: nounList, methods: methodList, rels: relList, events, spans: { nouns: nounSpans, verbs: verbSpans }, text };
   }
 
   return { analyze, singular, tokenize };

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CASE UML — Diagramas de Classes (Análise e Projeto)</title>
+<title>CASE UML — Diagramas de Classes e DFD</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='4' width='26' height='24' fill='%23252b33' stroke='%237aa2d6' stroke-width='2'/%3E%3Cline x1='3' y1='12' x2='29' y2='12' stroke='%237aa2d6' stroke-width='2'/%3E%3Cline x1='3' y1='20' x2='29' y2='20' stroke='%237aa2d6' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -12,16 +12,21 @@
   <div class="group" id="phaseTabs">
     <button data-phase="analysis" class="tab active" title="Diagrama de classes da análise">Análise</button>
     <button data-phase="design" class="tab" id="btnDesignTab" title="Diagrama de classes de projeto">Projeto</button>
+    <button data-phase="dfd" class="tab" id="btnDfdTab" title="Diagrama de fluxo de dados (análise estruturada)">DFD</button>
   </div>
   <div class="group">
     <button data-tool="select" class="active" title="Selecionar e mover (S)">Selecionar</button>
-    <button data-tool="class" title="Inserir classe (C)">Classe</button>
-    <button data-tool="association" title="Associação (A)">Associação</button>
-    <button data-tool="aggregation" title="Agregação: todo ◇— parte (AG)">Agregação</button>
-    <button data-tool="composition" title="Composição: todo ◆— parte (CO)">Composição</button>
-    <button data-tool="inheritance" title="Herança: subclasse —▷ superclasse (H)">Herança</button>
-    <button data-tool="dependency" title="Dependência (D)">Dependência</button>
+    <button data-tool="class" class="uml-only" title="Inserir classe (C)">Classe</button>
+    <button data-tool="association" class="uml-only" title="Associação (A)">Associação</button>
+    <button data-tool="aggregation" class="uml-only" title="Agregação: todo ◇— parte (AG)">Agregação</button>
+    <button data-tool="composition" class="uml-only" title="Composição: todo ◆— parte (CO)">Composição</button>
+    <button data-tool="inheritance" class="uml-only" title="Herança: subclasse —▷ superclasse (H)">Herança</button>
+    <button data-tool="dependency" class="uml-only" title="Dependência (D)">Dependência</button>
     <button data-tool="realization" class="design-only" title="Realização: classe ⇢▷ interface (R)">Realização</button>
+    <button data-tool="process" class="dfd-only" title="Processo: transforma dados — verbo + objeto (P)">Processo</button>
+    <button data-tool="terminator" class="dfd-only" title="Terminador: entidade externa que envia ou recebe dados (T)">Terminador</button>
+    <button data-tool="store" class="dfd-only" title="Depósito de dados: dados guardados (DEP)">Depósito</button>
+    <button data-tool="flow" class="dfd-only" title="Fluxo de dados: clique na origem e depois no destino (F)">Fluxo</button>
     <div class="dropdown design-only">
       <button data-dd="1" title="Inserir interface, enum, classe de tecnologia ou da biblioteca">Tecnologia ▾</button>
       <div class="menu" id="techMenu"></div>
@@ -42,7 +47,8 @@
       <div class="menu">
         <button data-a="novo">Novo modelo</button>
         <button data-a="abrir">Abrir… <span class="kbd">Ctrl+O</span></button>
-        <button data-a="salvar">Salvar (.uml.json) <span class="kbd">Ctrl+S</span></button>
+        <button data-a="salvar">Salvar (.caseuml) <span class="kbd">Ctrl+S</span></button>
+        <button data-a="salvarComo">Salvar como… <span class="kbd">Ctrl+Shift+S</span></button>
         <div class="hdr">Exportar diagrama atual</div>
         <button data-a="png">Imagem PNG</button>
         <button data-a="svg">Imagem SVG (vetorial)</button>
@@ -54,6 +60,8 @@
     <button data-a="proj" class="analysis-only accent" title="Gerar ou sincronizar o diagrama de projeto">Gerar Projeto</button>
     <button data-a="tec" class="design-only accent" title="Gerar Controller/Service/Repository conforme a tecnologia">Classes de Tecnologia</button>
     <button data-a="code" class="design-only accent" title="Gerar código Java">Código Java</button>
+    <button data-a="reqdfd" class="dfd-only accent" title="Identificar processos, terminadores e depósitos a partir dos requisitos">Requisitos</button>
+    <button data-a="dfdchk" class="dfd-only" title="Verificar as regras do DFD (CHK)">Verificar</button>
   </div>
   <div class="group">
     <button data-a="help">Ajuda</button>
@@ -81,14 +89,17 @@
 </div>
 
 <div id="modalRoot"></div>
-<input type="file" id="fileInput" accept=".json,application/json" hidden>
+<input type="file" id="fileInput" accept=".caseuml,.json,application/json" hidden>
 
 <script src="js/util.js"></script>
 <script src="js/nlp.js"></script>
+<script src="js/dfd.js"></script>
 <script src="js/design.js"></script>
 <script src="js/codegen.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/app.js"></script>
 <script src="js/requi.js"></script>
+<script src="js/dfdreq.js"></script>
+<script src="js/file.js"></script>
 </body>
 </html>
